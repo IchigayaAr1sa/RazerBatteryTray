@@ -1,0 +1,41 @@
+# 密钥与凭据：绝对不进版本库
+#   keys/oss_access.json  → 阿里云 OSS 的 AccessKey（可写入更新包）
+#   keys/update_ed25519.key → 自动更新的签名私钥
+keys/
+
+# 构建产物（dist 里是历次发行包，1.4 GB）
+dist/
+build/
+*.spec.bak
+
+# 旧发行包副本（每个都是几十 MB 的整包）
+release/
+
+# 第三方参考资料（OmniHID 的二进制与反编译源码，仅本地参考，不进库）
+参考-OmniHID/
+_omni_src/
+
+# Python 缓存
+__pycache__/
+*.pyc
+
+# 运行时状态（每台机器不同，不该共享）
+.razer_tray_autostart
+.razer_tray_promoted
+razer_tray_config.json
+razer_tray_rates.json
+battery_history*.json
+usage_*.json
+mei_dirs.txt
+started.flag
+update.log
+
+# 日志与临时产物
+*.log
+_*.png
+_an/
+_fw/
+
+# 编辑器/系统
+Thumbs.db
+desktop.ini
