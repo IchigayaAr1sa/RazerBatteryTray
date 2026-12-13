@@ -43,7 +43,7 @@ BTN = "#1a1a20"
 BUTTON_HI = "#26262e"
 TEXT = "#eceef3"
 DIM = "#9aa1ae"
-FAINT = "#5e6572"
+FAINT = "#838b99"
 GREEN = "#44d62c"
 GREEN_HI = "#7cef6b"
 GREEN_DARK = "#13210f"
@@ -70,7 +70,7 @@ ASSET_DIR = ASSET_DIRS[0]
 # 产品图按产品号缓存：assets/<productId>.png；没有就找 Razer 官方 CDN 抓一张
 CDN_URL = ("https://apps.razer.com/synapse/products/{pid}/ui/{pid}_{layout}"
            "/PluginImages/{pid}_{edition}_0_dashboard3x.avif")
-CDN_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) RazerBatteryTray/1.8.2"
+CDN_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) RazerBatteryTray/1.9.0"
 _MISS_DAYS = 7.0
 
 
@@ -390,9 +390,9 @@ class Panel:
         self.c.pack(fill="both", expand=True)
 
         self._build_static()
-        self._btn("外观", 606, 16, 54, 28, self._open_settings_clicked)
-        self._btn("刷新", 668, 16, 58, 28, self.refresh_now)
-        self._btn("打开 Synapse", 734, 16, 102, 28, self._open_synapse_clicked)
+        self._btn("外观", 606, 15, 54, 30, self._open_settings_clicked)
+        self._btn("刷新", 668, 15, 58, 30, self.refresh_now)
+        self._btn("打开 Synapse", 734, 15, 102, 30, self._open_synapse_clicked)
         self.refresh()
 
     # ---- 文字自适应 ---------------------------------------------------- #
@@ -483,7 +483,7 @@ class Panel:
         tag = "btn%d" % id(command)
         rect = round_rect(self.c, x, y, x + w, y + h, 8, fill=BTN, outline="", tags=(tag,))
         self.c.create_text(x + w / 2, y + h / 2 + s(1), text=text, fill=DIM,
-                           font=(FONT_UI, 9), tags=(tag,))
+                           font=(FONT_UI, 10), tags=(tag,))
         self.c.tag_bind(tag, "<Button-1>", lambda e: command())
         self.c.tag_bind(tag, "<Enter>", lambda e: (self.c.itemconfig(rect, fill=BUTTON_HI),
                                                    self.c.config(cursor="hand2")))
@@ -496,7 +496,7 @@ class Panel:
         self.t_name = c.create_text(pad, s(22), anchor="w", text="Razer 鼠标",
                                     fill=TEXT, font=(FONT_UI, 16))
         self.t_sub = c.create_text(pad, s(46), anchor="w", text="正在读取设备信息…",
-                                   fill=FAINT, font=(FONT_UI, 9))
+                                   fill=FAINT, font=(FONT_UI, 10))
 
         self.card_bat = tuple(s(v) for v in SEC_BAT)
         self.card_info = tuple(s(v) for v in SEC_SPEC)
@@ -518,13 +518,13 @@ class Panel:
                                         font=(FONT_NUM, 11))
         tx = s(178)
         self.t_state = c.create_text(tx, s(112), anchor="w", text="等待数据",
-                                     fill=DIM, font=(FONT_UI, 9))
+                                     fill=DIM, font=(FONT_UI, 10))
         c.create_text(tx, s(146), anchor="w", text="预计可用",
-                      fill=FAINT, font=(FONT_UI, 8))
+                      fill=FAINT, font=(FONT_UI, 10))
         self.t_est = c.create_text(tx, s(170), anchor="w", text="—",
                                    fill=TEXT, font=(FONT_UI, 14))
         self.t_when = c.create_text(tx, s(196), anchor="w", text="",
-                                    fill=FAINT, font=(FONT_UI, 8))
+                                    fill=FAINT, font=(FONT_UI, 10))
 
         # 产品图（不画边框，只垫一层柔光融进背景）
         self.tile = tuple(s(v) for v in TILE_BOX)
@@ -539,55 +539,55 @@ class Panel:
                  (SPEC_COL_X[0], SPEC_ROW_Y[2]))
         for colx, rowy in slots:
             key = c.create_text(s(colx), s(rowy - 17), anchor="w", text="",
-                                fill=FAINT, font=(FONT_UI, 8))
+                                fill=FAINT, font=(FONT_UI, 10))
             val = c.create_text(s(colx), s(rowy), anchor="w", text="",
                                 fill=TEXT, font=(FONT_UI, 11))
             self.info_items.append((key, val))
 
         # ---- DPI 阶段 ---------------------------------------------------- #
         c.create_text(pad, s(258), anchor="w", text="DPI 灵敏度阶段",
-                      fill=DIM, font=(FONT_UI, 9))
+                      fill=DIM, font=(FONT_UI, 10))
         self.t_dpi_note = c.create_text(s(BASE_W - 24), s(258), anchor="e", text="",
-                                        fill=FAINT, font=(FONT_UI, 8))
+                                        fill=FAINT, font=(FONT_UI, 10))
 
         # ---- 电量曲线 ---------------------------------------------------- #
         c.create_text(pad, s(348), anchor="w", text="电量记录",
-                      fill=DIM, font=(FONT_UI, 9))
+                      fill=DIM, font=(FONT_UI, 10))
         self._range_buttons = {}
         for i, (key, label) in enumerate((("24h", "24 小时"), ("7d", "7 天"),
                                           ("all", "全部"))):
             bx = s(92) + i * s(60)
             by = s(336)
-            self._range_buttons[key] = self._chip(bx, by, s(54), s(22), label,
+            self._range_buttons[key] = self._chip(bx, by, s(56), s(26), label,
                                                   lambda k=key: self._set_range(k))
         self.t_chart_note = c.create_text(s(BASE_W - 24), s(348), anchor="e", text="",
-                                          fill=FAINT, font=(FONT_UI, 8))
+                                          fill=FAINT, font=(FONT_UI, 10))
 
         # ---- 使用时间与耗电 ---------------------------------------------- #
         c.create_text(pad, s(516), anchor="w", text="使用时间与耗电",
-                      fill=DIM, font=(FONT_UI, 9))
+                      fill=DIM, font=(FONT_UI, 10))
         self.t_week_note = c.create_text(s(BASE_W - 24), s(516), anchor="e", text="",
-                                         fill=FAINT, font=(FONT_UI, 8))
+                                         fill=FAINT, font=(FONT_UI, 10))
         # 两种查看口径：按自然日 / 按充电轮（充满→下次充满算一轮）
         self._usage_buttons = {}
         for i, (key, label) in enumerate((("day", "按天"), ("cycle", "按轮"))):
-            bx = s(112) + i * s(56)
-            self._usage_buttons[key] = self._chip(bx, s(504), s(50), s(22), label,
+            bx = s(128) + i * s(56)
+            self._usage_buttons[key] = self._chip(bx, s(503), s(52), s(26), label,
                                                   lambda k=key: self._set_usage_mode(k))
         self._week_items = []
         self._usage_slots = []
         for i in range(4):
             x = s(24 + 148 * i)
             k = c.create_text(x, s(534), anchor="w", text="", fill=FAINT,
-                              font=(FONT_UI, 8))
+                              font=(FONT_UI, 10))
             v = c.create_text(x, s(558), anchor="w", text="", fill=TEXT,
                               font=(FONT_NUM, 15))
             self._usage_slots.append((k, v))
         self.t_usage_note = c.create_text(s(24), s(588), anchor="w", text="",
-                                          fill=FAINT, font=(FONT_UI, 8))
+                                          fill=FAINT, font=(FONT_UI, 10))
 
         self.t_footer = c.create_text(s(24), H - s(18), anchor="w", text="", fill=FAINT,
-                                      font=(FONT_UI, 8))
+                                      font=(FONT_UI, 10))
 
         # 鼠标悬停查看某个点的数值
         c.bind("<Motion>", self._on_hover)
@@ -600,6 +600,9 @@ class Panel:
         c.bind("<B1-Motion>", self._on_chart_drag)
         c.bind("<ButtonRelease-1>", self._on_chart_release)
         c.bind("<Double-Button-1>", self._on_chart_double)
+        # 键盘可达性：canvas 里的按钮拿不到焦点，至少给常用操作留快捷键
+        self.root.bind("<F5>", lambda e: self.refresh_now())
+        self.root.bind("<Escape>", lambda e: self.close())
         self._update_range_buttons()
         self._update_usage_buttons()
 
@@ -610,7 +613,7 @@ class Panel:
         rect = round_rect(c, x, y, x + w, y + h, 6, fill=CARD_HI,
                           outline=CARD_EDGE, tags=(tag,))
         text = c.create_text(x + w / 2, y + h / 2, text=label, fill=FAINT,
-                             font=(FONT_UI, 8), tags=(tag,))
+                             font=(FONT_UI, 10), tags=(tag,))
         c.tag_bind(tag, "<Button-1>", lambda e: command())
         c.tag_bind(tag, "<Enter>", lambda e: c.config(cursor="hand2"))
         c.tag_bind(tag, "<Leave>", lambda e: c.config(cursor=""))
@@ -853,7 +856,7 @@ class Panel:
         self._pill_items.append(c.create_oval(x + s(9), y - s(4), x + s(17), y + s(4),
                                               fill=color, outline=""))
         self._pill_items.append(c.create_text(x + s(24), y, anchor="w", text=label,
-                                              fill=color, font=(FONT_UI, 8)))
+                                              fill=color, font=(FONT_UI, 10)))
 
     # -- 电量圆环
     def _place_unit(self, cx, cy):
@@ -1043,7 +1046,7 @@ class Panel:
             self._dpi_items.append(c.create_text(self.card_dpi[0] + s(18),
                                                  self.card_dpi[1] + s(60), anchor="w",
                                                  text="未读取到 DPI 阶段（在 Synapse 里改过设置后点「刷新」）",
-                                                 fill=FAINT, font=(FONT_UI, 9)))
+                                                 fill=FAINT, font=(FONT_UI, 10)))
             c.itemconfig(self.t_dpi_note, text="")
             return
         note_text = "当前第 %d 档 · 共 %d 档" % (active, len(stages))
@@ -1078,7 +1081,7 @@ class Panel:
                                                  fill=FAINT if hidden else TEXT))
             self._dpi_items.append(c.create_text(x + cw - s(14), y0 + s(29), anchor="e",
                                                  text="DPI", fill=FAINT,
-                                                 font=(FONT_NUM, 7)))
+                                                 font=(FONT_NUM, 9)))
             if hidden:
                 badge, bsize = self._fit("未启用", FONT_UI, 7, cw - s(28))
                 self._dpi_items.append(c.create_text(x + cw - s(14), y0 + s(12),
@@ -1125,14 +1128,14 @@ class Panel:
             yy = bottom - (bottom - top) * lvl / 100.0
             self._chart_items.append(c.create_line(left, yy, right, yy, fill=GRID))
             self._chart_items.append(c.create_text(left - s(8), yy, anchor="e", text=str(lvl),
-                                                   fill=FAINT, font=(FONT_NUM, 8)))
+                                                   fill=FAINT, font=(FONT_NUM, 10)))
         points = self._chart_points(history)
         if not points or (len(points) < 2 and not self._zoom):
             tip = ("电量变化后会自动记录，逐渐形成曲线" if len(history) < 2
                    else "这个时间范围内还没有足够的记录点")
             self._chart_items.append(c.create_text((left + right) / 2, (top + bottom) / 2,
                                                    text=tip, fill=FAINT,
-                                                   font=(FONT_UI, 9)))
+                                                   font=(FONT_UI, 10)))
             if self._zoom:
                 c.itemconfig(self.t_chart_note, text="缩放中 · 双击回到全览")
             else:
@@ -1163,13 +1166,13 @@ class Panel:
             self._chart_items.append(c.create_oval(x - s(5), y - s(5), x + s(5), y + s(5),
                                                    fill=GREEN, outline=""))
             self._chart_items.append(c.create_text(x, y - s(16), text="%d%%" % points[0][1],
-                                                   fill=GREEN, font=(FONT_NUM, 9)))
+                                                   fill=GREEN, font=(FONT_NUM, 10)))
         self._chart_items.append(c.create_text(left, bottom + s(12), anchor="w",
                                                text=self._fmt_time(view0, span),
-                                               fill=FAINT, font=(FONT_NUM, 8)))
+                                               fill=FAINT, font=(FONT_NUM, 10)))
         self._chart_items.append(c.create_text(right, bottom + s(12), anchor="e",
                                                text=self._fmt_time(view1, span),
-                                               fill=FAINT, font=(FONT_NUM, 8)))
+                                               fill=FAINT, font=(FONT_NUM, 10)))
         # 记下坐标映射，供悬停查询与缩放定位用
         self._chart_map = {"points": points, "left": left, "right": right,
                            "top": top, "bottom": bottom, "t0": view0, "t1": view1}
@@ -1374,7 +1377,7 @@ class Panel:
             self._week_items.append(c.create_text(
                 left + span_w / 2, (base_y - s(20)),
                 text="最近 7 天没有有效放电记录",
-                fill=FAINT, font=(FONT_UI, 8)))
+                fill=FAINT, font=(FONT_UI, 10)))
             return
         top_drop = max([d for _, d, _, _ in week] + [1])
         max_h = s(38)
@@ -1396,8 +1399,8 @@ class Panel:
                 "drop": drop, "hours": day_hours, "sampled": sampled,
                 "color": color})
             self._week_items.append(c.create_text(
-                bx + bar_w / 2, base_y + s(4), anchor="n", text=day.strftime("%m-%d"),
-                fill=FAINT, font=(FONT_NUM, 7)))
+                bx + bar_w / 2, base_y + s(4), anchor="n", text=day.strftime("%d"),
+                fill=FAINT, font=(FONT_NUM, 9)))
         for bar in self._week_bars:      # 面板每 1.5 秒重画一次，悬停状态要跟着保留
             if bar["day"] == self._week_hover_day:
                 self._week_apply(bar)
@@ -1426,7 +1429,7 @@ class Panel:
         if not rows:
             self._week_items.append(c.create_text(
                 x1 + s(40), (y1 + y2) / 2, text="还没有完整的充电轮（充满两次之后才有）",
-                fill=FAINT, font=(FONT_UI, 8)))
+                fill=FAINT, font=(FONT_UI, 10)))
             c.itemconfig(self.t_week_note, text="")
             return
         rows = rows[-7:]
@@ -1458,8 +1461,8 @@ class Panel:
                                     "sampled": True, "color": color,
                                     "detail": detail})
             self._week_items.append(c.create_text(
-                bx + bar_w / 2, base_y + s(4), anchor="n", text=st.strftime("%m-%d"),
-                fill=FAINT, font=(FONT_NUM, 7)))
+                bx + bar_w / 2, base_y + s(4), anchor="n", text=st.strftime("%m/%d"),
+                fill=FAINT, font=(FONT_NUM, 9)))
         for bar in self._week_bars:
             if bar["day"] == self._week_hover_day:
                 self._week_apply(bar)
@@ -1667,7 +1670,7 @@ class Panel:
         self._hover_items.append(round_rect(c, lx - lw, ly - s(9), lx + lw, ly + s(9), 5,
                                             fill=CARD, outline=CARD_EDGE))
         self._hover_items.append(c.create_text(lx, ly, text=label, fill=TEXT,
-                                               font=(FONT_UI, 8)))
+                                               font=(FONT_UI, 10)))
         for item in self._hover_items:
             c.tag_raise(item)
 
@@ -1750,7 +1753,7 @@ class Panel:
         tk.Label(body, text="本次更新 · %s" % version, bg=CARD, fg=TEXT,
                  font=(FONT_UI, 15, "bold"), anchor="w").pack(fill="x")
         tk.Label(body, text="这一版改了什么，写在下面；下次升级才会再弹。", bg=CARD,
-                 fg=FAINT, font=(FONT_UI, 9), anchor="w").pack(fill="x", pady=(s(2), s(10)))
+                 fg=FAINT, font=(FONT_UI, 10), anchor="w").pack(fill="x", pady=(s(2), s(10)))
 
         shown = 0
         for name, bullets in items:
@@ -1763,12 +1766,12 @@ class Panel:
                     break
                 shown += 1
                 # 「·」后面用不换行空格：用普通空格时 Tk 会把「·」单独扔到一行
-                tk.Label(body, text="· " + b, bg=CARD, fg=DIM, font=(FONT_UI, 9),
+                tk.Label(body, text="· " + b, bg=CARD, fg=DIM, font=(FONT_UI, 10),
                          justify="left", anchor="w", wraplength=wrap).pack(
                     fill="x", padx=(s(10), 0), pady=(0, s(4)))
         if shown >= 9:
             tk.Label(body, text="……完整内容见安装目录下的 更新日志.txt", bg=CARD,
-                     fg=FAINT, font=(FONT_UI, 9), anchor="w").pack(fill="x", pady=(s(2), 0))
+                     fg=FAINT, font=(FONT_UI, 10), anchor="w").pack(fill="x", pady=(s(2), 0))
 
         def dismiss():
             try:
@@ -1781,7 +1784,7 @@ class Panel:
         row = tk.Frame(body, bg=CARD)
         row.pack(fill="x", pady=(s(12), 0))
         tk.Button(row, text="知道了", command=dismiss, bg=GREEN_DARK, fg=GREEN_SOFT,
-                  activebackground=BUTTON_HI, activeforeground=TEXT, font=(FONT_UI, 9),
+                  activebackground=BUTTON_HI, activeforeground=TEXT, font=(FONT_UI, 10),
                   bd=0, padx=s(18), pady=s(6), highlightthickness=0).pack(side="right")
         top.protocol("WM_DELETE_WINDOW", dismiss)
         top.bind("<Escape>", lambda e: dismiss())

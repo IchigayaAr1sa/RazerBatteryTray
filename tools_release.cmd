@@ -57,7 +57,10 @@ exit /b 0
 :do_install
 echo.
 echo [extra] Install to %LOCALAPPDATA%\RazerBatteryTray
-call "dist\RazerBatteryTray-%VER%\安装.cmd" <nul
+pushd "dist\RazerBatteryTray-%VER%"
+call "安装.cmd" <nul
+popd
+chcp 936 >nul
 goto :eof
 
 :do_publish
