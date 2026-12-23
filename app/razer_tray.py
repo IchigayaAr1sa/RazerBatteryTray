@@ -46,6 +46,8 @@ import traceback
 from datetime import datetime, timedelta
 from typing import Optional, Tuple
 
+from tray_i18n import normalize_language, report_rate_summary, tray_t
+
 try:
     import pystray
     from PIL import Image, ImageDraw, ImageFont
@@ -310,6 +312,14 @@ def _write_started_marker() -> None:
         pass
 
 
+def _configured_language() -> str:
+    """Current tray language for helpers that are not handed the shared cfg dict."""
+    try:
+        return normalize_language(load_config().get("language"))
+    except Exception:
+        return "zh-CN"
+
+
 def _cleanup_temp_dirs(icon=None) -> None:
     """托盘菜单：清理运行残留的解压目录，结束后报告释放了多少空间。
 
@@ -319,6 +329,7 @@ def _cleanup_temp_dirs(icon=None) -> None:
     import selfupdate
     import tempfile
     import time
+    lang = _configured_language()
     count = 0
     freed = 0
     cutoff = time.time() - 3600
@@ -345,14 +356,17 @@ def _cleanup_temp_dirs(icon=None) -> None:
     except Exception as exc:        # pragma: no cover
         log("清理临时目录失败: %r" % (exc,))
         if icon is not None:
-            icon.notify("清理失败：%s" % exc, "清理临时文件")
+            icon.notify(tray_t(lang, "cleanup.failed", error=exc),
+                        tray_t(lang, "cleanup.title"))
         return
     if icon is not None:
+        title = tray_t(lang, "cleanup.title")
         if count:
-            icon.notify("已清理 %d 个临时目录，释放约 %.0f MB"
-                        % (count, freed / 1024.0 / 1024.0), "清理临时文件")
+            key = "cleanup.done_one" if count == 1 else "cleanup.done_many"
+            icon.notify(tray_t(lang, key, count=count,
+                               size="%.0f" % (freed / 1024.0 / 1024.0)), title)
         else:
-            icon.notify("没有需要清理的临时目录", "清理临时文件")
+            icon.notify(tray_t(lang, "cleanup.none"), title)
 
 
 # --------------------------------------------------------------------------- #
@@ -405,16 +419,16 @@ class Reading:
         """数据是否已经过时（设备拔了、只剩几个月前的旧日志时会这样）。"""
         return self.age_hours > STALE_DISPLAY_HOURS
 
-    def describe(self) -> str:
+    def describe(self, lang: str = "zh-CN") -> str:
         if self.off:
-            return "设备已关闭 / 未连接"
+            return tray_t(lang, "state.device_off")
         if self.charging:
-            return "充电中"
+            return tray_t(lang, "state.charging")
         if self.plugged and self.level < 100:
-            return "已插电（未充电）"
+            return tray_t(lang, "state.plugged_not_charging")
         if self.level >= 100:
-            return "已充满（未充电）"
-        return "放电中"
+            return tray_t(lang, "state.full_not_charging")
+        return tray_t(lang, "state.discharging")
 
 
 def log_files(pid: Optional[str] = None) -> list:
@@ -1661,23 +1675,31 @@ def estimate_remaining(history: list, reading: Optional[Reading],
     return None
 
 
-def source_hint(est) -> str:
+def source_hint(est, lang: str = "zh-CN") -> str:
     """把估算来源写清楚，免得用户以为都是同一套精度。"""
     src = getattr(est, "source", "session")
     if src == "baseline":
-        return "（按历史平均）"
+        return tray_t(lang, "hint.baseline")
     if src == "recent":
-        return "（按最近 24 小时）"
+        return tray_t(lang, "hint.recent")
     if src == "recent_blend":
-        return "（按最近 24 小时＋历史平均）"
+        return tray_t(lang, "hint.recent_blend")
     if src == "blend":
-        return "（含历史平均）"
+        return tray_t(lang, "hint.blend")
     if est is not None and not getattr(est, "reliable", True):
-        return "（样本少）"
+        return tray_t(lang, "hint.few_samples")
     return ""
 
 
-def format_remaining(est) -> str:
+def _duration_unit(lang: str, unit: str, count: int) -> str:
+    if unit == "minute_short":
+        suffix = "minute_short" if count == 1 else "minutes_short"
+    else:
+        suffix = unit if count == 1 else unit + "s"
+    return tray_t(lang, "duration.unit." + suffix, count=count)
+
+
+def format_remaining(est, lang: str = "zh-CN") -> str:
     """est 可以是 Estimate，也可以直接是小时数（兼容旧调用）。"""
     if est is None:
         return "—"
@@ -1685,44 +1707,56 @@ def format_remaining(est) -> str:
     if hours is None:
         return "—"
     if hours >= 30 * 24:
-        return "30 天以上"
+        return tray_t(lang, "duration.over_30_days")
     if hours >= 72:                  # 太长的估算没必要精确到分
         d = int(hours // 24)
         h = int(round(hours - d * 24))
         if h >= 24:
             d, h = d + 1, 0
-        return "约 %d 天 %d 小时" % (d, h) if h else "约 %d 天" % d
+        days = _duration_unit(lang, "day", d)
+        if h:
+            return tray_t(lang, "duration.days_hours", days=days,
+                          hours=_duration_unit(lang, "hour", h))
+        return tray_t(lang, "duration.days", days=days)
     if hours >= 10:
-        return "约 %d 小时" % int(round(hours))
+        count = int(round(hours))
+        return tray_t(lang, "duration.hours",
+                      hours=_duration_unit(lang, "hour", count))
     if hours >= 1:
         h = int(hours)
         m = int(round((hours - h) * 60))
         if m >= 60:
             h, m = h + 1, 0
-        return "约 %d 小时 %d 分" % (h, m) if m else "约 %d 小时" % h
-    return "约 %d 分钟" % max(1, int(round(hours * 60)))
+        hours_text = _duration_unit(lang, "hour", h)
+        if m:
+            return tray_t(lang, "duration.hours_minutes", hours=hours_text,
+                          minutes=_duration_unit(lang, "minute_short", m))
+        return tray_t(lang, "duration.hours", hours=hours_text)
+    count = max(1, int(round(hours * 60)))
+    return tray_t(lang, "duration.minutes",
+                  minutes=_duration_unit(lang, "minute", count))
 
 
-def format_estimate_basis(est) -> str:
+def format_estimate_basis(est, lang: str = "zh-CN") -> str:
     """把估算依据摊开给用户看：速率 + 用了多少个点、多长区间。"""
     if est is None or getattr(est, "hours", None) is None:
-        return "数据不足（插电用几天、掉几格电后才有）"
+        return tray_t(lang, "basis.insufficient")
     src = getattr(est, "source", "session")
     if src == "baseline":
-        return "按历史平均 %.2f%%/小时（累计约 %d%% 放电样本）" % (
-            est.rate, max(1, est.points))
+        return tray_t(lang, "basis.baseline", rate="%.2f" % est.rate,
+                      drop=max(1, est.points))
     if src in ("recent", "recent_blend"):
-        text = "按最近 24 小时 %.2f%%/小时（%d 个点、共掉 %d%%）" % (
-            est.rate, est.points, est.drop)
+        text = tray_t(lang, "basis.recent", rate="%.2f" % est.rate,
+                      points=est.points, drop=est.drop)
         if src == "recent_blend":
-            text += " · 含历史平均"
+            text += tray_t(lang, "basis.includes_history")
         return text
-    text = "按 %.2f%%/小时平均（近 %.0f 小时 %d 个点、共掉 %d%%）" % (
-        est.rate, est.span_h, est.points, est.drop)
+    text = tray_t(lang, "basis.session", rate="%.2f" % est.rate,
+                  span="%.0f" % est.span_h, points=est.points, drop=est.drop)
     if src == "blend":
-        text += " · 含历史平均"
+        text += tray_t(lang, "basis.includes_history")
     elif not est.reliable:
-        text += " · 样本少，仅供参考"
+        text += tray_t(lang, "basis.low_samples")
     return text
 
 
@@ -1856,35 +1890,41 @@ def estimate_charge(history: list, reading: Optional[Reading],
 
 
 def tray_title(reading: Optional[Reading], history: list,
-               base: "Optional[tuple]" = None) -> str:
+               base: "Optional[tuple]" = None, lang: str = "zh-CN") -> str:
     """托盘悬停提示。
 
     抽成独立函数是为了能直接测文案（用户反馈"充电时看不出具体多少电"，
     这里充电分支必须带确切百分比，能估出充电速率时再补一句"约 X 后充满"）。
     base 是这只鼠标的续航学习基准（见 estimate_remaining）。
     """
+    title = tray_t(lang, "app_title")
     if reading is None:
-        return "%s：等待数据（Synapse 未运行？）" % APP_TITLE
+        return tray_t(lang, "title.waiting", title=title)
     if reading.off:
-        return "%s：设备已关闭 / 未连接" % APP_TITLE
+        return tray_t(lang, "title.off", title=title)
     when = reading.when.strftime("%H:%M")
     if reading.stale:
         # 设备拔掉后只剩旧日志时，明确告诉用户这条数据不是"现在"的
-        when += "，已过时"
+        when += tray_t(lang, "title.stale")
     if reading.level is None:
-        return "%s：%s（%s · 数据 %s）" % (APP_TITLE, "充电中" if reading.charging else "等待数据",
-                                        reading.device, when)
+        state = tray_t(lang, "state.charging" if reading.charging else "state.waiting")
+        return tray_t(lang, "title.waiting_data", title=title, state=state,
+                      device=reading.device, when=when)
     if reading.charging:
         est = estimate_charge(history, reading)
         if est is not None and est.reliable:
-            left = " · 充电中（%s后充满）" % format_remaining(est.hours)
+            left = tray_t(lang, "title.charging_eta",
+                          duration=format_remaining(est.hours, lang))
         else:
-            left = " · 充电中"
+            left = tray_t(lang, "title.charging")
     else:
         remain = estimate_remaining(history, reading, base)
-        left = (" · %s%s" % (format_remaining(remain), source_hint(remain))
+        left = (tray_t(lang, "title.remaining",
+                       duration=format_remaining(remain, lang),
+                       hint=source_hint(remain, lang))
                 if remain is not None else "")
-    return "%s：%d%%%s（%s · 数据 %s）" % (APP_TITLE, reading.level, left, reading.device, when)
+    return tray_t(lang, "title.main", title=title, level=reading.level, left=left,
+                  device=reading.device, when=when)
 
 
 def scan_history_from_logs(limit_files: int = 4) -> list:
@@ -2461,7 +2501,9 @@ def _icon_bar(size: int) -> list:
     return [x0, y1 - h, x1, y1]
 
 
-ICON_OPTIONS = {"style": "tile", "accent": "mint", "hide_bg": True}
+ICON_OPTIONS = {"style": "tile", "accent": "mint", "hide_bg": True,
+                "status_low": "#8f9bff", "status_critical": "#ff5c9e",
+                "language": "zh-CN"}
 
 
 def apply_icon_options(cfg: dict) -> None:
@@ -2476,6 +2518,15 @@ def apply_icon_options(cfg: dict) -> None:
     ICON_OPTIONS["style"] = style
     ICON_OPTIONS["accent"] = accent
     ICON_OPTIONS["hide_bg"] = bool(cfg.get("icon_hide_bg", True))
+    ICON_OPTIONS["language"] = normalize_language(cfg.get("language"))
+    try:
+        import theme_palette
+        status = theme_palette.resolved(cfg)
+        ICON_OPTIONS["status_low"] = status["low_hex"]
+        ICON_OPTIONS["status_critical"] = status["critical_hex"]
+    except Exception:
+        ICON_OPTIONS["status_low"] = "#8f9bff"
+        ICON_OPTIONS["status_critical"] = "#ff5c9e"
 
 
 def make_icon(level: Optional[int], charging: bool, size: int = 64,
@@ -2707,6 +2758,10 @@ DEFAULT_CONFIG = {
     "seen_version": "",              # 上次看过更新说明的版本，升版本后重弹一次
     "icon_hide_bg": True,            # 透明底：只画图形和数字，直接叠在任务栏上
     "web_panel": True,               # 设备面板用 WebView2 界面（2.0.0 起）；False 回退旧的 Tk 面板
+    # 2.0.2 设置中心：主题强调色沿用 icon_accent；状态色为新语义色（不再默认黄/红）
+    "status_low": "iris",            # 偏低(20–49%)：iris/aqua/sky；只影响显示，不改阈值
+    "status_critical": "magenta",    # 告急(<20%)：magenta/violet/tangerine
+    "language": "zh-CN",             # zh-CN / en-US（界面语言；默认中文）
 }
 
 
@@ -2904,6 +2959,9 @@ class Notifier:
         self._notified_full = False
         self._plugged = None          # 上次的插拔状态
 
+    def _t(self, key: str, **kwargs) -> str:
+        return tray_t(self.cfg.get("language", "zh-CN"), key, **kwargs)
+
     def reset_below(self, level: int) -> None:
         """电量回升到阈值以上时才重新武装提醒，避免边掉电边反复弹。"""
         warn = int(self.cfg["warn_level"])
@@ -2931,8 +2989,10 @@ class Notifier:
         # 插拔电源
         plugged = reading.plugged
         if plugged is not None and self._plugged is not None and plugged != self._plugged:
-            self._say(icon, "已插上电源线" if plugged else "已拔掉电源线",
-                      "%s：%d%%" % (reading.device, level))
+            key = ("notifier.power_connected_title" if plugged
+                   else "notifier.power_disconnected_title")
+            self._say(icon, self._t(key),
+                      self._t("notifier.device_level", device=reading.device, level=level))
         if plugged is not None:
             self._plugged = plugged
 
@@ -2940,7 +3000,8 @@ class Notifier:
         if self.cfg.get("notify_on_full", True):
             if level >= 100 and not reading.charging:
                 if not self._notified_full:
-                    self._say(icon, "鼠标已充满", "%s：100%%，可以拔线了" % reading.device)
+                    self._say(icon, self._t("notifier.full_title"),
+                              self._t("notifier.full_body", device=reading.device))
                     self._notified_full = True
             elif level < 97:
                 self._notified_full = False
@@ -2950,12 +3011,13 @@ class Notifier:
             if level <= crit and "crit" not in self._warned:
                 self._warned.add("crit")
                 self._warned.add("warn")
-                self._say(icon, "鼠标电量严重不足",
-                          "%s 只剩 %d%%，建议现在充电" % (reading.device, level))
+                self._say(icon, self._t("notifier.critical_title"),
+                          self._t("notifier.critical_body", device=reading.device,
+                                  level=level))
             elif level <= warn and "warn" not in self._warned:
                 self._warned.add("warn")
-                self._say(icon, "鼠标电量偏低",
-                          "%s 剩余 %d%%" % (reading.device, level))
+                self._say(icon, self._t("notifier.low_title"),
+                          self._t("notifier.low_body", device=reading.device, level=level))
 
     def _say(self, icon, title: str, message: str) -> None:
         if self.cfg.get("quiet_in_fullscreen", True):
@@ -2973,7 +3035,7 @@ class Notifier:
         """测试通知：按正常规则走一遍（含静音判断），方便在全屏游戏里验证是否被抑制。"""
         reason = quiet_reason() if self.cfg.get("quiet_in_fullscreen", True) else None
         log("测试通知：静音判断 = %s" % (reason or "不静音，应弹出"))
-        self._say(icon, "测试提醒", "如果你在全屏游戏里看到这条，说明没被抑制")
+        self._say(icon, self._t("notifier.test_title"), self._t("notifier.test_body"))
 
 
 def toggle_notify(cfg: dict):
@@ -3092,8 +3154,9 @@ def repair_autostart(icon=None, item=None) -> None:
     _set_autostart_marker("1")
     _enable_autostart("手动修复开机自启")
     if icon is not None:
+        lang = _configured_language()
         try:
-            icon.notify("已重新写入开机自启（Run 项 + 「启动」文件夹）", "开机自启")
+            icon.notify(tray_t(lang, "autostart.repaired"), tray_t(lang, "autostart.title"))
         except Exception:                    # pragma: no cover  通知失败不影响功能
             pass
 
@@ -3487,7 +3550,8 @@ def _is_our_icon(path: str, tip: str) -> bool:
     结果新路径的图标一直躲在 ^ 溢出区里（踩过的坑）。
     源码版的进程映像就是 pythonw.exe，注册表里也只有它，所以只比文件名。
     """
-    if tip != APP_TITLE:
+    # The notification-area entry remembers whichever localized title it first saw.
+    if tip not in (APP_TITLE, tray_t("zh-CN", "app_title"), tray_t("en-US", "app_title")):
         return False
     if FROZEN:
         return (os.path.normcase(os.path.abspath(path))
@@ -3762,18 +3826,22 @@ def open_device_panel(watcher: "BatteryWatcher") -> None:
 _WIDGET = {"obj": None, "icon": None, "menu": None}
 
 
-def estimate_text(watcher: "BatteryWatcher") -> str:
+def estimate_text(watcher: "BatteryWatcher", lang: str = "zh-CN") -> str:
     """「预计充满 / 预计可用」那一行：右键菜单和任务栏组件共用。"""
     r = watcher.reading
     if r is None:
-        return "预计可用：—"
+        return tray_t(lang, "estimate.remaining_empty")
     if r.charging:
         charge = estimate_charge(watcher.history, r)
         if charge is not None and charge.reliable:
-            return "预计充满：%s" % format_remaining(charge.hours)
-        return "充电中：%s" % ("已满 100%" if (r.level or 0) >= 100 else "测速中…")
+            return tray_t(lang, "estimate.full",
+                          duration=format_remaining(charge.hours, lang))
+        state = ("estimate.charging_full" if (r.level or 0) >= 100
+                 else "estimate.measuring")
+        return tray_t(lang, "estimate.charging", status=tray_t(lang, state))
     est = estimate_remaining(watcher.history, r, watcher.baseline(r.pid))
-    return "预计可用：%s%s" % (format_remaining(est), source_hint(est))
+    return tray_t(lang, "estimate.remaining",
+                  duration=format_remaining(est, lang), hint=source_hint(est, lang))
 
 
 def _tk_menu(master, menu, icon):
@@ -3860,9 +3928,11 @@ def push_taskbar_widget(watcher: "BatteryWatcher") -> None:
     if r is None or r.off:
         widget.update(None, False, "", "", "")
         return
-    widget.update(r.level, r.charging, r.device, estimate_text(watcher),
-                  "数据 %s · %s" % (r.when.strftime("%H:%M"),
-                                    "充电中" if r.charging else "放电中"))
+    lang = normalize_language(load_config().get("language"))
+    state = tray_t(lang, "state.charging" if r.charging else "state.discharging")
+    when = ("Data %s · %s" if lang == "en-US" else "数据 %s · %s") % (
+        r.when.strftime("%H:%M"), state)
+    widget.update(r.level, r.charging, r.device, estimate_text(watcher), when)
 
 
 # --------------------------------------------------------------------------
@@ -3872,11 +3942,13 @@ def push_taskbar_widget(watcher: "BatteryWatcher") -> None:
 _UPDATE = {"info": None, "busy": False}
 
 
-def _notify(icon, text: str) -> None:
+def _notify(icon, text: str, lang: Optional[str] = None) -> None:
     if icon is None:
         return
     try:
-        icon.notify(text, APP_TITLE)
+        if lang is None:
+            lang = _configured_language()
+        icon.notify(text, tray_t(lang, "app_title"))
     except Exception:
         pass
 
@@ -3889,11 +3961,12 @@ def update_summary(info: Optional[dict]) -> str:
 def check_updates(icon=None, silent: bool = False) -> None:
     """检查更新（后台线程里跑，避免菜单卡住）。"""
     cfg = load_config()
+    lang = normalize_language(cfg.get("language"))
     url = str(cfg.get("update_url") or "").strip()
     if not url:
         log("检查更新: 还没填 update_url（更多 → 打开配置文件）")
         if not silent:
-            _notify(icon, "还没设置更新地址：请先在 更多 → 打开配置文件 里填 update_url")
+            _notify(icon, tray_t(lang, "update.no_url"), lang)
         return
     if _UPDATE["busy"]:
         return
@@ -3918,19 +3991,19 @@ def check_updates(icon=None, silent: bool = False) -> None:
         if error is not None:
             log("检查更新失败: %r" % (error,))
             if not silent:
-                _notify(icon, "检查更新失败：%s" % (error,))
+                _notify(icon, tray_t(lang, "update.check_failed", error=error), lang)
             return
         if info is None:
             log("检查更新: 已是最新版本（%s）" % APP_VERSION)
             _UPDATE["info"] = None
             if not silent:
-                _notify(icon, "已经是最新版本（%s）" % APP_VERSION)
+                _notify(icon, tray_t(lang, "update.latest", version=APP_VERSION), lang)
             return
         _UPDATE["info"] = info
         log("检查更新: 发现新版本 %s（当前 %s），%s 字节" % (
             info.get("version"), APP_VERSION, info.get("size")))
-        _notify(icon, "发现新版本 %s：%s" % (
-            info.get("version"), update_summary(info) or "详见更新日志"))
+        _notify(icon, tray_t(lang, "update.found", version=info.get("version"),
+                             notes=update_summary(info) or tray_t(lang, "update.see_changelog")), lang)
         if icon is not None:
             try:
                 icon.update_menu()
@@ -3948,13 +4021,14 @@ def _report_update_failure(icon=None) -> None:
                         "update_failed.flag")
     if not os.path.isfile(flag):
         return
+    lang = _configured_language()
     try:
         with open(flag, "r", encoding="utf-8-sig") as fh:
-            reason = fh.read().strip() or "原因未知"
+            reason = fh.read().strip() or tray_t(lang, "update.unknown_reason")
     except OSError:
-        reason = "原因未知"
+        reason = tray_t(lang, "update.unknown_reason")
     log("自更新: %s" % reason)
-    _notify(icon, "%s\n更新包已留在下载目录，可以手动安装" % reason)
+    _notify(icon, tray_t(lang, "update.failure_flag", reason=reason), lang)
     try:
         os.remove(flag)
     except OSError:
@@ -3975,17 +4049,19 @@ def _download_and_install(icon=None) -> None:
     info = _UPDATE.get("info")
     if not info:
         return
+    lang = _configured_language()
 
     try:
         import updater
         path = updater.download(info)
     except Exception as exc:          # pragma: no cover
         log("下载更新失败: %r" % (exc,))
-        _notify(icon, "下载更新失败：%s" % (exc,))
+        _notify(icon, tray_t(lang, "update.download_failed", error=exc), lang)
         return
     log("下载更新: %s" % path)
 
     cfg = load_config()
+    lang = normalize_language(cfg.get("language"))
     auto = bool(cfg.get("update_auto_apply", True))
     selfupdate = None
     if auto:
@@ -3997,8 +4073,8 @@ def _download_and_install(icon=None) -> None:
             log("自更新模块不可用: %r" % (exc,))
             auto = False
     if not auto:
-        _notify(icon, "新版本已下载：%s\n解压后运行 安装.cmd 即可"
-                % os.path.basename(path))
+        _notify(icon, tray_t(lang, "update.downloaded_manual",
+                             package=os.path.basename(path)), lang)
         try:
             open_path(os.path.dirname(path))
         except Exception:
@@ -4010,8 +4086,9 @@ def _download_and_install(icon=None) -> None:
         if not ok:
             # 装上去起不来，比不装更糟：宁可留在旧版本，明摆着告诉用户
             log("自更新: 预检没通过（%s），保留当前版本 %s" % (detail, APP_VERSION))
-            _notify(icon, "新版本 %s 在这台电脑上启动失败，已保留 %s。\n更新包：%s"
-                    % (info.get("version"), APP_VERSION, os.path.basename(path)))
+            _notify(icon, tray_t(lang, "update.probe_failed",
+                                 version=info.get("version"), current=APP_VERSION,
+                                 package=os.path.basename(path)), lang)
             try:
                 open_path(os.path.dirname(path))
             except Exception:
@@ -4025,14 +4102,14 @@ def _download_and_install(icon=None) -> None:
         selfupdate.launch_applier(script)
     except Exception as exc:          # pragma: no cover
         log("自动安装失败，退回手动: %r" % (exc,))
-        _notify(icon, "自动安装失败：%s\n更新包已下载，可手动运行 安装.cmd" % (exc,))
+        _notify(icon, tray_t(lang, "update.auto_install_failed", error=exc), lang)
         try:
             open_path(os.path.dirname(path))
         except Exception:
             pass
         return
     log("自更新: 替换脚本已启动，版本 %s，准备退出" % info.get("version"))
-    _notify(icon, "正在安装 %s，程序会重启一下…" % info.get("version"))
+    _notify(icon, tray_t(lang, "update.installing", version=info.get("version")), lang)
     time.sleep(1.2)
     if icon is not None:
         try:
@@ -4048,196 +4125,144 @@ def build_menu(watcher: BatteryWatcher, cfg: Optional[dict] = None,
     cfg = cfg if cfg is not None else load_config()
     if notifier is None:
         notifier = Notifier(cfg)
+
+    def _lang() -> str:
+        return normalize_language(cfg.get("language"))
+
+    def _t(key: str, **kwargs) -> str:
+        return tray_t(_lang(), key, **kwargs)
+
+    def _label(key: str):
+        # 文本保持为 callable：配置切换语言后，update_menu() 会重新取文案。
+        return lambda item=None: _t(key)
+
     def info_text(_item=None) -> str:
         r = watcher.reading
         if r is None:
-            return "尚未读取到电量"
+            return _t("menu.info.waiting")
         if r.off:
-            return "设备已关闭 / 未连接"
-        tail = "  ⚡充电中" if r.charging else ""
-        return "电量 %d%%%s" % (r.level, tail)
+            return _t("menu.info.off")
+        tail = _t("menu.info.charging_suffix") if r.charging else ""
+        return _t("menu.info.level", level=r.level, charging=tail)
 
     def detail_text(_item=None) -> str:
         r = watcher.reading
         if r is None:
-            return "（等待 Synapse 日志…）"
-        left = ""
-        if r.plugged:
-            left = " · 已插电"
-        return "%s · %s%s · %s" % (r.device, r.describe(), left,
-                                   r.when.strftime("%H:%M:%S"))
+            return _t("menu.detail.waiting")
+        left = _t("menu.detail.plugged") if r.plugged else ""
+        return _t("menu.detail.format", device=r.device, state=r.describe(_lang()),
+                  plugged=left, time=r.when.strftime("%H:%M:%S"))
 
     def remain_text(_item=None) -> str:
-        return estimate_text(watcher)
+        return estimate_text(watcher, _lang())
 
     def measure_rate(icon=None, _item=None) -> None:
         """测 3 秒实时上报率（要在测量期间移动鼠标）。"""
         def work():
+            lang = _lang()
             try:
                 import report_rate
                 res = report_rate.measure(3.0)
-                text = report_rate.summarize(res)
+                text = report_rate_summary(lang, res)
             except Exception as exc:      # pragma: no cover
-                text = "报告率测量失败：%r" % (exc,)
+                text = tray_t(lang, "rate.failed", error=repr(exc))
             log("报告率测量：%s" % text)
             if icon is not None:
                 try:
-                    icon.notify(text, APP_TITLE)
+                    icon.notify(text, tray_t(lang, "app_title"))
                 except Exception:
                     pass
         threading.Thread(target=work, daemon=True).start()
 
-    def choose_device(pid: str):
-        """切换显示哪只鼠标（写进配置，之后一直生效）。"""
-        def handler(icon=None, _item=None) -> None:
-            cfg["device"] = pid
-            save_config(cfg)
-            log_devices(force=True)
-            log("切换显示设备: %s（%s）" % (pid, device_label()))
-            watcher.refresh()
-            if icon is not None:
-                try:
-                    icon.update_menu()
-                except Exception:
-                    pass
-        return handler
-
-    def device_menu():
-        """动态子菜单：每次展开时重新扫描，插上另一只鼠标不必重启。"""
-        devices = log_devices(force=True)
-        current = str(cfg.get("device", "auto") or "auto")
-        yield pystray.MenuItem("自动（最近有数据的）", choose_device("auto"),
-                               checked=lambda item: (str(cfg.get("device", "auto")
-                                                         or "auto") == "auto"),
-                               radio=True)
-        if not devices:
-            yield pystray.MenuItem("（没找到雷蛇设备日志）", None, enabled=False)
-        for dev in devices:
-            label = dev["name"] or ("雷蛇设备 %s" % dev["pid"])
-            extra = []
-            if dev["level"] is not None:
-                extra.append("%d%%" % dev["level"])
-            if dev["serial"]:
-                extra.append(dev["serial"][-4:])
-            if dev["category"]:
-                extra.append(str(dev["category"]))
-            if extra:
-                label = "%s  %s" % (label, " · ".join(extra))
-            pid = dev["pid"]
-            yield pystray.MenuItem(
-                label[:80], choose_device(pid),
-                checked=(lambda want: (lambda item: str(cfg.get("device", "auto")
-                                                        or "auto") == want))(pid),
-                radio=True,
-            )
-
     def more_menu():
-        """二级菜单：平时不常用的提醒设置、工具与关于信息都收在这里。"""
+        """二级菜单：只放工具、诊断和关于信息；可配置项都在设置中心。"""
 
         def reset_learning(icon=None, item=None) -> None:
             """清空续航学习数据（A/B 存下来的基准速率），之后重新学。"""
             n = watcher.reset_baseline()
-            msg = ("已清空续航学习数据（%d 条），接下来会重新学习" % n) if n \
-                else "还没有学到任何续航数据"
+            lang = _lang()
+            msg = (tray_t(lang, "reset.done", count=n) if n
+                   else tray_t(lang, "reset.empty"))
             log("续航学习: %s" % msg)
             if icon is not None:
                 try:
-                    icon.notify(msg, APP_TITLE)
+                    icon.notify(msg, tray_t(lang, "app_title"))
                 except Exception:
                     pass
 
-        def set_style(mode: str, icon=None, item=None) -> None:
-            """状态栏样式只能二选一：托盘图标（旧版）/ 任务栏小组件（新版）。
-
-            选新版时把托盘图标收起来（`icon.visible = False`），选旧版时放回去，
-            两者不同时出现在任务栏上——用户明确要求过"新框和原来的方框不用同时存在"。
-            """
-            want_widget = (mode == "widget")
-            if want_widget:
-                ok = start_taskbar_widget(watcher,
-                                          lambda: open_device_panel(watcher))
-                if ok:
-                    push_taskbar_widget(watcher)
-                else:
-                    want_widget = False
-                log("状态栏样式: 任务栏小组件（%s）" % ("已开启" if ok else "开启失败，退回托盘图标"))
-            else:
-                stop_taskbar_widget()
-                log("状态栏样式: 托盘图标（旧版）")
-            cfg["taskbar_widget"] = want_widget
-            save_config(cfg)
-            if icon is not None:
-                try:
-                    icon.visible = not want_widget
-                except Exception:
-                    pass
-                try:
-                    icon.update_menu()
-                except Exception:
-                    pass
-
-        yield pystray.MenuItem("游戏时静音（全屏/无边框）", toggle_quiet(cfg),
-                               checked=lambda item: bool(cfg.get("quiet_in_fullscreen", True)))
-        yield pystray.MenuItem("休眠唤醒后不自动弹雷云", toggle_synapse_guard(cfg),
-                               checked=lambda item: bool(cfg.get("suppress_synapse_wake", True)))
-        yield pystray.MenuItem(
-            "状态栏样式",
-            pystray.Menu(
-                pystray.MenuItem(
-                    "托盘图标（旧版）",
-                    lambda icon, item: set_style("tray", icon, item),
-                    checked=lambda item: not bool(cfg.get("taskbar_widget", True)),
-                    radio=True),
-                pystray.MenuItem(
-                    "任务栏小组件（新版）",
-                    lambda icon, item: set_style("widget", icon, item),
-                    checked=lambda item: bool(cfg.get("taskbar_widget", True)),
-                    radio=True),
-                pystray.Menu.SEPARATOR,
-                pystray.MenuItem("外观设置…", lambda icon, item: open_settings_window()),
-            ))
-        yield pystray.MenuItem("发送测试提醒", lambda icon, item: notifier.test(icon))
-        yield pystray.MenuItem("测量实时上报率（移动鼠标 3 秒）", measure_rate)
-        yield pystray.MenuItem("固定到任务栏（取消隐藏）",
+        yield pystray.MenuItem(_label("menu.more.send_test"),
+                               lambda icon, item: notifier.test(icon))
+        yield pystray.MenuItem(_label("menu.more.measure_rate"), measure_rate)
+        yield pystray.MenuItem(_label("menu.more.pin"),
                                lambda icon, item: promote_tray_icon())
-        yield pystray.MenuItem("修复开机自启（重写两个入口）", repair_autostart)
-        yield pystray.MenuItem("重置续航学习数据", reset_learning)
+        yield pystray.MenuItem(_label("menu.more.repair_autostart"), repair_autostart)
+        yield pystray.MenuItem(_label("menu.more.reset_learning"), reset_learning)
         yield pystray.Menu.SEPARATOR
-        yield pystray.MenuItem("检查更新",
+        yield pystray.MenuItem(_label("menu.more.check_updates"),
                                lambda icon, item: check_updates(icon, silent=False))
         if _UPDATE.get("info"):
             yield pystray.MenuItem(
-                "下载并安装 %s" % _UPDATE["info"].get("version"), download_update)
+                _t("menu.more.download_update", version=_UPDATE["info"].get("version")),
+                download_update)
         yield pystray.Menu.SEPARATOR
-        yield pystray.MenuItem("打开 Razer Synapse", lambda icon, item: open_synapse(icon))
-        yield pystray.MenuItem("打开数据目录", lambda icon, item: open_path(LOG_DIR))
-        yield pystray.MenuItem("查看运行日志", lambda icon, item: open_path(APP_LOG))
-        yield pystray.MenuItem("打开配置文件", lambda icon, item: open_path(CONFIG_FILE))
-        yield pystray.MenuItem("清理临时文件", _cleanup_temp_dirs)
+        yield pystray.MenuItem(_label("menu.more.open_synapse"),
+                               lambda icon, item: open_synapse(icon))
+        yield pystray.MenuItem(_label("menu.more.open_data_dir"),
+                               lambda icon, item: open_path(LOG_DIR))
+        yield pystray.MenuItem(_label("menu.more.view_log"),
+                               lambda icon, item: open_path(APP_LOG))
+        yield pystray.MenuItem(_label("menu.more.open_config"),
+                               lambda icon, item: open_path(CONFIG_FILE))
+        yield pystray.MenuItem(_label("menu.more.clean_temp"), _cleanup_temp_dirs)
         yield pystray.Menu.SEPARATOR
-        yield pystray.MenuItem("查看更新日志", lambda icon, item: open_changelog())
-        yield pystray.MenuItem("版本 %s" % APP_VERSION, None, enabled=False)
+        yield pystray.MenuItem(_label("menu.more.view_changelog"),
+                               lambda icon, item: open_changelog())
+        yield pystray.MenuItem(_t("menu.more.version", version=APP_VERSION), None, enabled=False)
 
-    # 一级菜单只放常用的：打开面板、当前电量、刷新、切设备、两个开关、更多、退出。
-    # 其余（提醒细节、测量、各种"打开…"、关于）都收进「更多」二级菜单，免得右键一长条。
+    # 一级菜单：打开面板/设置、当前电量、刷新、更多工具、退出。
+    # 可配置项（低电量提醒、自启、设备、游戏静音、休眠守护、状态栏样式等）已移入设置中心。
     return pystray.Menu(
-        pystray.MenuItem("打开设备面板", lambda: open_device_panel(watcher), default=True),
+        pystray.MenuItem(_label("menu.open_panel"), lambda: open_device_panel(watcher), default=True),
+        pystray.MenuItem(_label("menu.open_settings"), lambda icon, item: open_settings_window()),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem(info_text, None, enabled=False),
         pystray.MenuItem(detail_text, None, enabled=False),
         pystray.MenuItem(remain_text, None, enabled=False),
         pystray.Menu.SEPARATOR,
-        pystray.MenuItem("立即刷新", lambda: watcher.refresh()),
-        pystray.MenuItem(lambda item: "设备：%s" % device_label(),
-                         pystray.Menu(device_menu)),
-        pystray.MenuItem("低电量提醒", toggle_notify(cfg),
-                         checked=lambda item: bool(cfg.get("notify", True))),
-        pystray.MenuItem("开机自动启动", toggle_autostart,
-                         checked=lambda item: autostart_enabled()),
-        pystray.MenuItem("更多", pystray.Menu(more_menu)),
+        pystray.MenuItem(_label("menu.refresh"), lambda: watcher.refresh()),
+        pystray.MenuItem(_label("menu.more"), pystray.Menu(more_menu)),
         pystray.Menu.SEPARATOR,
-        pystray.MenuItem("退出", lambda icon, item: icon.stop()),
+        pystray.MenuItem(_label("menu.exit"), lambda icon, item: icon.stop()),
     )
+
+
+def _sync_live_preferences(prev: dict, cfg: dict, ic, watcher) -> bool:
+    """Apply a reloaded shared config to consumers that cache state.
+
+    Must run on the tray update thread (tick), which owns rebuilds of ic's menu.
+    Returns True when the menu language changed and the icon should redraw too.
+    """
+    lang_before = normalize_language(prev.get("language"))
+    lang_after = normalize_language(cfg.get("language"))
+    language_changed = lang_before != lang_after
+    device_before = str(prev.get("device", "auto") or "auto")
+    device_changed = str(cfg.get("device", "auto") or "auto") != device_before
+    # The wake guard caches its switch; notifications/updates read cfg directly.
+    _SYNAPSE_GUARD["on"] = bool(cfg.get("suppress_synapse_wake", True))
+    if device_changed:
+        try:
+            watcher.refresh()
+            log("显示设备切换: %s" % cfg.get("device", "auto"))
+        except Exception as exc:
+            log("刷新显示设备失败: %r" % (exc,))
+    if language_changed:
+        log("界面语言切换: %s" % lang_after)
+    if language_changed or device_changed:
+        try:
+            ic.update_menu()
+        except Exception as exc:          # pragma: no cover
+            log("刷新托盘菜单失败: %r" % (exc,))
+    return language_changed
 
 
 def main() -> int:
@@ -4481,7 +4506,7 @@ def main() -> int:
         APP_NAME,
         tray_image(reading.level if reading else None,
                    reading.charging if reading else False),
-        title=APP_TITLE,
+        title=tray_t(normalize_language(cfg.get("language")), "app_title"),
         menu=build_menu(watcher, cfg, notifier),
     )
     make_notifications_silent(icon)
@@ -4537,19 +4562,24 @@ def main() -> int:
             except Exception:
                 return False
             prev_mode = bool(cfg.get("taskbar_widget", True))
+            prev_prefs = {"language": cfg.get("language"), "device": cfg.get("device", "auto")}
             changed = (fresh.get("icon_style"), fresh.get("icon_accent"),
-                       fresh.get("icon_hide_bg")) != (cfg.get("icon_style"),
-                                                      cfg.get("icon_accent"),
-                                                      cfg.get("icon_hide_bg"))
+                       fresh.get("icon_hide_bg"), fresh.get("status_low"),
+                       fresh.get("status_critical")) != (
+                           cfg.get("icon_style"), cfg.get("icon_accent"),
+                           cfg.get("icon_hide_bg"), cfg.get("status_low"),
+                           cfg.get("status_critical"))
             mode_changed = bool(fresh.get("taskbar_widget", True)) != prev_mode
             cfg.clear()
             cfg.update(fresh)
             apply_icon_options(cfg)
+            language_changed = _sync_live_preferences(prev_prefs, cfg, ic, watcher)
             if changed:
                 _icon_cache.clear()
-                log("外观设置已更新: %s / %s / 透明底=%s" % (
+                log("外观设置已更新: %s / %s / 透明底=%s / 偏低=%s / 告急=%s" % (
                     cfg.get("icon_style"), cfg.get("icon_accent"),
-                    "开" if cfg.get("icon_hide_bg", True) else "关"))
+                    "开" if cfg.get("icon_hide_bg", True) else "关",
+                    cfg.get("status_low"), cfg.get("status_critical")))
             if mode_changed:
                 want_widget = bool(cfg.get("taskbar_widget", True))
                 try:
@@ -4567,18 +4597,19 @@ def main() -> int:
                     obj.set_icon_style(str(cfg.get("widget_icon_style", "signature")))
                 except Exception:
                     pass
-                if changed:
-                    # 小组件正开着时托盘图标是隐藏的，样式/配色只能体现在小组件上
+                if changed or language_changed:
+                    # 小组件正开着时托盘图标是隐藏的，样式/配色/状态色只能体现在小组件上
                     try:
                         obj.refresh()
                     except Exception:
                         pass
-            return changed or mode_changed
+            return changed or mode_changed or language_changed
 
         def tick() -> None:
             while True:
-                if reload_cfg_if_changed():
-                    last[0] = None      # 强制重画一次托盘图标
+                reloaded = reload_cfg_if_changed()
+                if reloaded:
+                    last[0] = None      # 强制重画一次托盘图标（含语言切换后的悬停提示）
                 # 测试提醒：外部（例如双击 测试提醒.cmd）创建这个文件即可触发一次
                 if os.path.exists(TEST_TRIGGER):
                     try:
@@ -4588,13 +4619,14 @@ def main() -> int:
                     notifier.test(ic)
                 r = watcher.reading
                 key = None if r is None else (r.device, r.level, r.charging, r.off)
-                if key != last[0]:
+                if reloaded or key != last[0]:
                     last[0] = key
                     level = None if (r is None or r.off) else r.level
                     charging = bool(r and r.charging and not r.off)
                     ic.icon = tray_image(level, charging)
                     ic.title = tray_title(r, watcher.history,
-                                          watcher.baseline(r.pid) if r is not None else None)
+                                          watcher.baseline(r.pid) if r is not None else None,
+                                          lang=normalize_language(cfg.get("language")))
                     log("更新: %s  时间=%s 状态=%s%s" % (
                         key, r.when.strftime("%Y-%m-%d %H:%M:%S") if r else "-",
                         r.status if r else "-",

@@ -15,15 +15,86 @@
     const d = new Date(ms);
     return pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()) + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes());
   };
+  const I18N = window.RBTI18N;
+  const t = function (key, vars) { return I18N.t(key, vars); };
+  const tr = function (zhText, enText) { return I18N.tr(zhText, enText); };
+  const isEn = function () { return I18N.lang === "en-US"; };
+
+  /* ───────── Theme palette → CSS custom properties ───────── */
+  function rgbOf(hex) { return hexToRgb(hex) || [68, 214, 44]; }
+  function mixRgb(a, b, amount) {
+    return [0, 1, 2].map(function (i) { return Math.round(a[i] + (b[i] - a[i]) * amount); });
+  }
+  function rgbCsv(rgb) { return rgb.join(", "); }
+  function setRgbVar(style, name, rgb) { style.setProperty("--" + name, rgbCsv(rgb)); style.setProperty("--" + name + "-rgb", rgbCsv(rgb)); }
+  function applyPalette(p) {
+    if (!p) return;
+    const root = document.documentElement.style;
+    const accentHex = /^#[0-9a-fA-F]{6}$/.test(String(p.accent_hex)) ? p.accent_hex : "#44d62c";
+    const softHex = /^#[0-9a-fA-F]{6}$/.test(String(p.accent_soft)) ? p.accent_soft : "#96ef7c";
+    const lowHex = /^#[0-9a-fA-F]{6}$/.test(String(p.low_hex)) ? p.low_hex : "#8f9bff";
+    const lowSoft = /^#[0-9a-fA-F]{6}$/.test(String(p.low_soft)) ? p.low_soft : "#c4c9ff";
+    const lowDeep = /^#[0-9a-fA-F]{6}$/.test(String(p.low_deep)) ? p.low_deep : "#5965e8";
+    const critHex = /^#[0-9a-fA-F]{6}$/.test(String(p.critical_hex)) ? p.critical_hex : "#ff5c9e";
+    const critSoft = /^#[0-9a-fA-F]{6}$/.test(String(p.critical_soft)) ? p.critical_soft : "#ffa6c8";
+    const critDeep = /^#[0-9a-fA-F]{6}$/.test(String(p.critical_deep)) ? p.critical_deep : "#d63878";
+    const accent = rgbOf(accentHex), soft = rgbOf(softHex);
+    const isMint = (p.accent_key || "mint") === "mint";
+    // Mint keeps the original 2.0.x greens; other accents derive a restrained family from palette hex/soft.
+    const bright = isMint ? [98, 242, 76] : mixRgb(accent, [255, 255, 255], 0.32);
+    const deep = isMint ? [27, 182, 115] : mixRgb(accent, [8, 12, 16], 0.32);
+    const ctaA = isMint ? [166, 243, 182] : soft;
+    const ctaB = isMint ? [105, 222, 150] : mixRgb(accent, soft, 0.22);
+    const chartA = isMint ? [43, 189, 140] : deep;
+    const chartB = isMint ? [75, 220, 128] : mixRgb(accent, soft, 0.18);
+    const chartC = isMint ? [178, 255, 160] : mixRgb(soft, [255, 255, 255], 0.3);
+    const barA = isMint ? [102, 217, 154] : mixRgb(soft, accent, 0.48);
+    const barB = isMint ? [47, 189, 123] : accent;
+    const barC = isMint ? [21, 127, 100] : deep;
+    const onA = isMint ? [200, 255, 214] : mixRgb(soft, [255, 255, 255], 0.44);
+    const onB = isMint ? [110, 232, 156] : mixRgb(accent, [255, 255, 255], 0.24);
+    const onC = isMint ? [31, 164, 105] : mixRgb(accent, [8, 12, 16], 0.22);
+    root.setProperty("--accent", accentHex); root.setProperty("--accent-rgb", rgbCsv(accent));
+    root.setProperty("--accent-soft", softHex); root.setProperty("--accent-soft-rgb", rgbCsv(soft));
+    root.setProperty("--accent-bright", "#" + mixRgb(bright, bright, 0).map(function (c) { return ("0" + c.toString(16)).slice(-2); }).join("")); root.setProperty("--accent-bright-rgb", rgbCsv(bright));
+    root.setProperty("--accent-deep", "#" + deep.map(function (c) { return ("0" + c.toString(16)).slice(-2); }).join("")); root.setProperty("--accent-deep-rgb", rgbCsv(deep));
+    root.setProperty("--accent-cta-a", "#" + ctaA.map(function (c) { return ("0" + c.toString(16)).slice(-2); }).join(""));
+    root.setProperty("--accent-cta-b", "#" + ctaB.map(function (c) { return ("0" + c.toString(16)).slice(-2); }).join(""));
+    root.setProperty("--chart-a", "#" + chartA.map(function (c) { return ("0" + c.toString(16)).slice(-2); }).join(""));
+    root.setProperty("--chart-b", "#" + chartB.map(function (c) { return ("0" + c.toString(16)).slice(-2); }).join(""));
+    root.setProperty("--chart-c", "#" + chartC.map(function (c) { return ("0" + c.toString(16)).slice(-2); }).join(""));
+    root.setProperty("--bar-a", "#" + barA.map(function (c) { return ("0" + c.toString(16)).slice(-2); }).join(""));
+    root.setProperty("--bar-b", "#" + barB.map(function (c) { return ("0" + c.toString(16)).slice(-2); }).join(""));
+    root.setProperty("--bar-c", "#" + barC.map(function (c) { return ("0" + c.toString(16)).slice(-2); }).join(""));
+    root.setProperty("--bar-on-a", "#" + onA.map(function (c) { return ("0" + c.toString(16)).slice(-2); }).join(""));
+    root.setProperty("--bar-on-b", "#" + onB.map(function (c) { return ("0" + c.toString(16)).slice(-2); }).join(""));
+    root.setProperty("--bar-on-c", "#" + onC.map(function (c) { return ("0" + c.toString(16)).slice(-2); }).join(""));
+    setRgbVar(root, "low", rgbOf(lowHex)); root.setProperty("--low", lowHex); root.setProperty("--low-soft", lowSoft); root.setProperty("--low-soft-rgb", rgbCsv(rgbOf(lowSoft))); root.setProperty("--low-deep", lowDeep); root.setProperty("--low-deep-rgb", rgbCsv(rgbOf(lowDeep)));
+    setRgbVar(root, "critical", rgbOf(critHex)); root.setProperty("--critical", critHex); root.setProperty("--critical-soft", critSoft); root.setProperty("--critical-soft-rgb", rgbCsv(rgbOf(critSoft))); root.setProperty("--critical-deep", critDeep); root.setProperty("--critical-deep-rgb", rgbCsv(rgbOf(critDeep)));
+    document.documentElement.dataset.accent = p.accent_key || "mint";
+  }
+
+  function paletteFromState(st) {
+    const p = st.lastGood && st.lastGood.palette;
+    if (!st.values) return p || null;
+    const v = st.values;
+    const acc = (st.accents || []).find(function (a) { return a.key === v.icon_accent; });
+    const low = (st.lowOptions || []).find(function (a) { return a.key === v.status_low; });
+    const crit = (st.criticalOptions || []).find(function (a) { return a.key === v.status_critical; });
+    if (!acc || !low || !crit) return p || null;
+    return { accent_key: acc.key, accent_hex: acc.hex, accent_soft: acc.soft, low_key: low.key, low_hex: low.hex, low_soft: low.soft, low_deep: low.deep, critical_key: crit.key, critical_hex: crit.hex, critical_soft: crit.soft, critical_deep: crit.deep };
+  }
+  function applyPaletteFromState(st) { const p = paletteFromState(st); if (p) applyPalette(p); }
 
   const ui = {
     booted: false, busy: false, history: [], historyKey: "", range: "24h", usageMode: "day",
     latest: null, photo: null, sheetOpen: false, sheetSeen: false, refreshing: false, lastError: "",
-    deferredWhatsNew: null,
+    deferredWhatsNew: null, sheetData: null, pollAgain: false, bootSettings: null,
     appearance: {
       open: false, loading: false, token: 0, version: 0, pending: 0, chain: Promise.resolve(),
-      values: null, lastGood: null, previews: {}, accents: [], widgetLabels: {}, catalogSig: "",
-      returnFocus: null, resetArmed: false, resetTimer: 0, resetSeq: 0
+      values: null, lastGood: null, previews: {}, accents: [], lowOptions: [], criticalOptions: [], widgetLabels: {}, catalogSig: "",
+      returnFocus: null, resetArmed: false, resetTimer: 0, resetSeq: 0, activePage: "appearance",
+      autostart: false, devices: [], languages: [], about: null, action: null
     }
   };
 
@@ -40,6 +111,20 @@
     const hero = $("hero");
     hero.dataset.tone = b.tone || "dim";
     hero.dataset.charging = b.charging ? "true" : "false";
+    let severity = b.severity;
+    if (!severity) severity = b.tone === "red" ? "critical" : b.tone === "amber" ? "low" : b.tone === "green" ? "normal" : "unknown";
+    const showWarning = !b.charging && (severity === "low" || severity === "critical");
+    hero.dataset.severity = b.charging ? "charging" : severity;
+    const badge = $("severityBadge");
+    if (showWarning) {
+      badge.hidden = false;
+      badge.dataset.severity = severity;
+      $("severityLabel").textContent = t(severity === "critical" ? "sev.critical" : "sev.low");
+      badge.setAttribute("aria-label", t(severity === "critical" ? "sev.criticalAria" : "sev.lowAria"));
+    } else {
+      badge.hidden = true;
+      badge.removeAttribute("aria-label");
+    }
 
     const ring = $("gaugeProgress");
     const circ = 2 * Math.PI * 86;
@@ -59,33 +144,33 @@
       ring.style.strokeDashoffset = target.toFixed(3);
     }
     $("pctInt").textContent = (b.level == null) ? "--" : String(b.level);
-    $("gauge").setAttribute("aria-label", b.level == null ? "当前电量未知" : ("当前电量 " + b.level + "%" + (b.charging ? "，正在充电" : "")));
+    $("gauge").setAttribute("aria-label", b.level == null ? t("status.unknownAria") : t("status.aria", { level: b.level, charging: b.charging ? t("status.chargingSuffix") : "" }));
 
     const pill = $("connPill");
     pill.dataset.tone = b.conn_tone || "idle";
-    $("connLabel").textContent = b.conn_label || "无数据";
+    $("connLabel").textContent = b.conn_label || tr("无数据", "No data");
 
     const live = $("liveState");
     live.dataset.tone = b.state_tone || "dim";
-    $("liveText").textContent = b.state || "等待数据";
+    $("liveText").textContent = b.state || t("live.waiting");
     $("updatedText").textContent = b.when || "";
   }
 
   function applyEstimate(e) {
-    $("estLabel").textContent = e.label || "预计可用";
+    $("estLabel").textContent = e.label || t("est.waiting");
     $("estApprox").textContent = e.approx || "";
     $("estApprox").style.display = e.approx ? "" : "none";
     $("estDur").textContent = e.rest || "—";
     $("estimate").classList.toggle("is-muted", !!e.muted);
     $("estHint").textContent = e.hint || "\u00a0";
-    $("estimate").setAttribute("aria-label", (e.label || "预计可用") + " " + (e.text || "—"));
+    $("estimate").setAttribute("aria-label", (e.label || t("est.waiting")) + " " + (e.text || "—"));
   }
 
   function applyDevice(device, state) {
-    $("deviceName").textContent = device.name || "Razer 鼠标";
-    $("deviceSub").textContent = device.subtitle || "Razer 设备";
+    $("deviceName").textContent = device.name || t("device.fallback");
+    $("deviceSub").textContent = device.subtitle || t("device.fallback");
     $("footVer").textContent = "RazerBatteryTray " + (state.version || "");
-    $("footSource").textContent = state.footer || "数据源 Synapse 日志 · 每 1.5 秒刷新";
+    $("footSource").textContent = state.footer || t("foot.source");
     $("footSource").title = state.source_file || "";
   }
 
@@ -115,20 +200,20 @@
   function applyDpi(dpi) {
     const track = $("dpiTrack");
     if (!dpi || !dpi.available) {
-      track.innerHTML = '<div class="dpi-empty">未读取到 DPI 档位（在 Synapse 里改过设置后点「刷新」）</div>';
-      track.setAttribute("aria-label", "未读取到 DPI 档位");
+      track.innerHTML = '<div class="dpi-empty">' + esc(t("dpi.empty")) + "</div>";
+      track.setAttribute("aria-label", t("dpi.emptyAria"));
       $("dpiNote").textContent = "";
       $("dpiUpdated").textContent = "";
       return;
     }
     track.innerHTML = dpi.stages.map(function (st) {
       const cls = "dpi-key" + (st.active ? " is-active" : "") + (st.hidden && !st.active ? " is-hidden" : "");
-      const tip = st.hidden ? "当前配置里未启用的档位" : "Synapse 当前配置的 DPI 档位";
+      const tip = st.hidden ? t("dpi.hiddenTip") : t("dpi.stageTip");
       return '<div class="' + cls + '" title="' + tip + '">' + esc(st.value) + "</div>";
     }).join("");
     $("dpiNote").textContent = dpi.note || "";
     $("dpiUpdated").textContent = dpi.updated || "";
-    track.setAttribute("aria-label", (dpi.note || "DPI 档位") + "：" + dpi.stages.map(function (st) { return st.value; }).join("、"));
+    track.setAttribute("aria-label", (dpi.note || t("dpi.title")) + tr("：", ": ") + dpi.stages.map(function (st) { return st.value; }).join(tr("、", ", ")));
   }
 
   /* ───────── Usage: by day / by charge cycle ───────── */
@@ -160,10 +245,10 @@
 
     const isDay = mode === "day";
     wrap.className = "bars" + (isDay ? "" : " is-cycle");
-    wrap.setAttribute("aria-label", isDay ? "最近 7 天每日掉电量柱状图" : "最近各充电轮掉电量柱状图");
+    wrap.setAttribute("aria-label", isDay ? t("usage.dayAria") : t("usage.cycleAria"));
     const bars = data.bars || [];
     if (!bars.length) {
-      wrap.innerHTML = '<div class="bars-empty">' + (isDay ? "最近 7 天没有有效放电记录" : "还没有完整的充电轮") + "</div>";
+      wrap.innerHTML = '<div class="bars-empty">' + esc(isDay ? t("usage.emptyDay") : t("usage.emptyCycle")) + "</div>";
       return;
     }
     const max = Math.max.apply(null, bars.map(function (b) { return b.drop; }).concat([1]));
@@ -241,9 +326,9 @@
       chart.rows = [];
       chart.meta = null;
       wrap.classList.add("is-empty");
-      $("chartEmpty").textContent = "正在等待电量记录…";
-      meta.textContent = "0 个记录点";
-      $("chartSvg").setAttribute("aria-label", "电量历史折线图：暂无数据");
+      $("chartEmpty").textContent = t("chart.empty.waiting");
+      meta.textContent = t("chart.points", { n: 0 });
+      $("chartSvg").setAttribute("aria-label", t("chart.aria"));
       return;
     }
     const endT = all[all.length - 1][0];
@@ -265,9 +350,9 @@
       chart.rows = [];
       chart.meta = null;
       wrap.classList.add("is-empty");
-      $("chartEmpty").textContent = all.length < 2 ? "电量变化后会自动记录，逐渐形成曲线" : "这个时间范围内还没有足够的记录点";
-      meta.textContent = raw.length + " 个记录点";
-      $("chartSvg").setAttribute("aria-label", "电量历史折线图：" + $("chartEmpty").textContent);
+      $("chartEmpty").textContent = all.length < 2 ? t("chart.empty.record") : t("chart.empty.range");
+      meta.textContent = t("chart.points", { n: raw.length });
+      $("chartSvg").setAttribute("aria-label", t("chart.aria") + tr("：", ": ") + $("chartEmpty").textContent);
       return;
     }
 
@@ -289,8 +374,8 @@
     });
     const vals = raw.map(function (row) { return row[1]; });
     const mx = Math.max.apply(null, vals), mn = Math.min.apply(null, vals);
-    meta.textContent = "最高 " + mx + "% · 最低 " + mn + "% · " + raw.length + " 个记录点";
-    $("chartSvg").setAttribute("aria-label", "电量历史折线图：" + fmtClock(t0) + " 至 " + fmtClock(t1) + "，从 " + raw[0][1] + "% 到 " + last.v + "%，最高 " + mx + "%，最低 " + mn + "%，共 " + raw.length + " 个记录点");
+    meta.textContent = t("chart.meta", { max: mx, min: mn, n: raw.length });
+    $("chartSvg").setAttribute("aria-label", t("chart.ariaData", { from: fmtClock(t0), to: fmtClock(t1), first: raw[0][1], last: last.v, max: mx, min: mn, n: raw.length }));
     chart.rows = pts;
     chart.meta = { t0: t0, t1: t1 };
   }
@@ -351,9 +436,11 @@
       });
       html += "</ul>";
     });
-    if (shown >= 9) html += '<p class="sheet-more">……完整内容见安装目录下的 更新日志.txt</p>';
-    $("sheetTitle").textContent = "本次更新 · " + data.version;
-    $("sheetKicker").textContent = "这一版改了什么，写在下面；下次升级才会再弹。";
+    if (shown >= 9) html += '<p class="sheet-more">' + esc(isEn() ? t("whats.enMore") : t("whats.more")) + "</p>";
+    ui.sheetData = data;
+    $("sheetTitle").textContent = t("whats.title") + " · " + data.version;
+    $("sheetKicker").textContent = t("whats.kicker");
+    $("sheetOk").textContent = t("whats.ok");
     $("sheetBody").innerHTML = html;
     const backdrop = $("sheetBackdrop");
     backdrop.classList.add("is-open");
@@ -371,7 +458,7 @@
     try { const a = api(); if (a) await a.dismiss_whats_new(); } catch (err) { reportError(err); }
   }
 
-  /* ───────── Appearance settings (in-window sheet) ───────── */
+  /* ───────── Settings Center (Appearance · General · Language · About) ───────── */
   const AS_CHECK = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2.4 6.2 2.4 2.4 4.8-5.1"/></svg>';
   const STATUS_ICONS = {
     idle: '<span class="idle-dot"></span>',
@@ -380,128 +467,160 @@
     error: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6.25" opacity=".45"/><path d="M8 4.65v4.1"/><circle cx="8" cy="11.25" r=".82" fill="currentColor" stroke="none"/></svg>'
   };
   const LOCATION_OPTIONS = [
-    { key: "widget", label: "任务栏小组件", icon: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.4" y="3.4" width="15.2" height="13.2" rx="3"/><path d="M2.8 12.5h14.4"/><path d="M4.8 15h4.6" stroke-width="1.9"/></svg>' },
-    { key: "tray", label: "托盘图标", icon: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="6.2" opacity=".32"/><circle cx="10" cy="10" r="2.3" fill="currentColor" stroke="none"/></svg>' }
+    { key: "widget", zh: "任务栏小组件", en: "Taskbar widget", icon: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.4" y="3.4" width="15.2" height="13.2" rx="3"/><path d="M2.8 12.5h14.4"/><path d="M4.8 15h4.6" stroke-width="1.9"/></svg>' },
+    { key: "tray", zh: "托盘图标", en: "Tray icon", icon: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="6.2" opacity=".32"/><circle cx="10" cy="10" r="2.3" fill="currentColor" stroke="none"/></svg>' }
   ];
-  // 任务栏样式的图标只是帮助识别；新增的后端样式没有专属图标时会落到通用仪表图标。
   const WIDGET_ICONS = {
     signature: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="7" width="19" height="10" rx="5" opacity=".42"/><rect x="6" y="9.4" width="8.1" height="5.2" rx="2.1" fill="currentColor" fill-opacity=".22"/><path d="M17.15 10.2v3.6"/></svg>',
     auto: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h8.6M17.4 8H20M4 16h2.6M11.4 16H20"/><circle cx="15" cy="8" r="2.4" fill="currentColor" fill-opacity=".22"/><circle cx="9" cy="16" r="2.4" fill="currentColor" fill-opacity=".22"/></svg>',
     ring: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7.6" opacity=".28"/><path d="M12 4.4a7.6 7.6 0 0 1 7.15 10.18"/><circle cx="12" cy="12" r="1.65" fill="currentColor" stroke="none" opacity=".9"/></svg>',
     fallback: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.4c.5 4.9 2.7 7.1 7.6 7.6-4.9.5-7.1 2.7-7.6 7.6-.5-4.9-2.7-7.1-7.6-7.6 4.9-.5 7.1-2.7 7.6-7.6Zm6.5 11.3c.25 2.35 1.3 3.4 3.65 3.65-2.35.25-3.4 1.3-3.65 3.65-.25-2.35-1.3-3.4-3.65-3.65 2.35-.25 3.4-1.3 3.65-3.65Z"/></svg>'
   };
+  const WIDGET_LABELS_EN = { signature: "Obsidian Gauge", auto: "Follow Battery Icon", ring: "Classic Ring" };
+  const STYLE_LABELS_EN = { ring: "Ring Gauge", tile: "Soft Square", pill: "Wide Pill", battery: "Classic Battery", digits: "Light Digits", compact: "Multi-battery Mini" };
   const EFFECT_ALL = { icon_style: true, icon_accent: true, icon_hide_bg: true };
   const EFFECT_NONE = { icon_style: false, icon_accent: false, icon_hide_bg: false };
-  const BRAND_ACCENT = { hex: "#a6f5bf", rgb: [166, 245, 191] };
+  const BRAND_ACCENT = { hex: "#44d62c", rgb: [68, 214, 44] };
+  const GENERAL_OPTIONS = [
+    { id: "toggleAutoUpdate", key: "auto_update" }, { id: "toggleAutoApply", key: "update_auto_apply" },
+    { id: "toggleNotify", key: "notify" }, { id: "toggleNotifyFull", key: "notify_on_full" },
+    { id: "toggleQuietFullscreen", key: "quiet_in_fullscreen" }, { id: "toggleSuppressSynapse", key: "suppress_synapse_wake" }
+  ];
+  const GENERAL_LABEL_KEYS = { auto_update: "gen.autoUpdate", update_auto_apply: "gen.autoApply", notify: "gen.notify", notify_on_full: "gen.notifyFull", quiet_in_fullscreen: "gen.quiet", suppress_synapse_wake: "gen.suppress" };
 
+  function hexToRgb(hex) {
+    const m = /^#?([0-9a-fA-F]{6})$/.exec(String(hex || ""));
+    if (!m) return null;
+    const n = parseInt(m[1], 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
   function asEffects(src) {
     return { icon_style: !!(src && src.icon_style), icon_accent: !!(src && src.icon_accent), icon_hide_bg: !!(src && src.icon_hide_bg) };
   }
-
-  // 后端 get_settings 的 widget_effects / effects 是唯一能力来源：这里不按样式名硬编码显示规则。
   function effectsForWidget(data, key) {
     const map = data && (data.widget_effects || data.effects);
-    if (!map || typeof map !== "object") return asEffects(EFFECT_ALL); // 兼容 2.0.1 后端（没有能力表时保持旧行为）
-    if (!Object.prototype.hasOwnProperty.call(map, key)) return asEffects(EFFECT_NONE); // 未知新样式：不能确认的选项不显示
+    if (!map || typeof map !== "object") return asEffects(EFFECT_ALL);
+    if (!Object.prototype.hasOwnProperty.call(map, key)) return asEffects(EFFECT_NONE);
     return asEffects(map[key]);
   }
-
   function effectsFor(st) {
-    const data = st.lastGood;
-    const v = st.values;
+    const data = st.lastGood, v = st.values;
     if (!data || !v) return asEffects(EFFECT_ALL);
-    if (!v.taskbar_widget) {
-      return data.tray_effects && typeof data.tray_effects === "object" ? asEffects(data.tray_effects) : asEffects(EFFECT_ALL);
-    }
+    if (!v.taskbar_widget) return data.tray_effects && typeof data.tray_effects === "object" ? asEffects(data.tray_effects) : asEffects(EFFECT_ALL);
     return effectsForWidget(data, v.widget_icon_style);
   }
-
+  function widgetLabel(key, fallback) {
+    if (isEn()) return WIDGET_LABELS_EN[key] || fallback || key;
+    return fallback || key;
+  }
+  function styleLabel(key, fallback) { return isEn() ? (STYLE_LABELS_EN[key] || fallback || key) : (fallback || key); }
+  function localizedOption(list, item, fallback) { return isEn() ? (item.label_en || item.label || fallback) : (item.label || fallback); }
   function widgetStyleSummary(key, data) {
     const eff = effectsForWidget(data, key);
+    if (isEn()) {
+      if (key === "signature") return "Fixed capsule, adjustable accent";
+      if (key === "auto") return "Renders icon, colors and background";
+      if (key === "ring") return "Classic ring, fixed status colors";
+      if (eff.icon_style && eff.icon_accent && eff.icon_hide_bg) return "Applies the selected icon look";
+      if (eff.icon_accent && !eff.icon_style && !eff.icon_hide_bg) return "Fixed shape, accent adjustable";
+      if (!eff.icon_style && !eff.icon_accent && !eff.icon_hide_bg) return "Fixed shape and colors";
+      const p = []; if (eff.icon_style) p.push("icon style"); if (eff.icon_accent) p.push("accent"); if (eff.icon_hide_bg) p.push("background");
+      return "Adjusts " + p.join(" & ");
+    }
     if (key === "signature") return "固定曜石胶囊，强调色可调";
     if (key === "auto") return "直接应用图标、配色与透明底";
     if (key === "ring") return "经典圆环，固定状态配色";
     if (eff.icon_style && eff.icon_accent && eff.icon_hide_bg) return "直接应用所选图标外观";
     if (eff.icon_accent && !eff.icon_style && !eff.icon_hide_bg) return "固定造型，仅强调色可调";
     if (!eff.icon_style && !eff.icon_accent && !eff.icon_hide_bg) return "固定造型与配色";
-    const parts = [];
-    if (eff.icon_style) parts.push("图标样式");
-    if (eff.icon_accent) parts.push("强调色");
-    if (eff.icon_hide_bg) parts.push("透明底");
+    const parts = []; if (eff.icon_style) parts.push("图标样式"); if (eff.icon_accent) parts.push("强调色"); if (eff.icon_hide_bg) parts.push("透明底");
     return "可调 " + parts.join("、");
   }
-
   function scopeCopy(key, label, eff) {
     const s = eff.icon_style, a = eff.icon_accent, b = eff.icon_hide_bg;
-    if (key === "signature") {
-      return { scope: "accent", title: label + " · 强调色可调",
-        text: "任务栏胶囊会跟随下方选择的强调色；图标样式与透明底不作用于它，所以不会显示。" };
+    if (!isEn()) {
+      if (key === "signature") return { scope: "accent", title: label + " · 强调色可调", text: "任务栏胶囊会跟随下方选择的强调色；图标样式与透明底不作用于它，所以不会显示。" };
+      if (key === "auto") return { scope: "accent", title: label + " · 所见即所得", text: "下方选择的图标样式、强调色与透明底会直接呈现在任务栏小组件上；托盘图标仍收起。" };
+      if (key === "ring") return { scope: "fixed", title: label + " · 固定状态配色", text: "经典圆环使用固定的状态配色，不受图标样式、强调色与透明底影响；想换外观可切换上方样式。" };
+      if (!s && !a && !b) return { scope: "fixed", title: label + " · 固定外观", text: "此样式使用固定的造型与配色，不读取图标样式、强调色或透明底；下方只保留仍会生效的显示位置。" };
+      if (a && !s && !b) return { scope: "accent", title: label + " · 强调色可调", text: "任务栏上的强调色会跟随下方选择；图标样式与透明底不作用于它，所以不会显示。" };
+      if (s && a && b) return { scope: "accent", title: label + " · 所见即所得", text: "下方选择的图标样式、强调色与透明底会直接呈现在任务栏小组件上。" };
+      const parts = []; if (s) parts.push("图标样式"); if (a) parts.push("强调色"); if (b) parts.push("透明底");
+      return { scope: parts.length ? "accent" : "fixed", title: label + " · 按需显示", text: "此样式只读取" + parts.join("、") + "，下方只显示会真正作用于它的选项。" };
     }
-    if (key === "auto") {
-      return { scope: "accent", title: label + " · 所见即所得",
-        text: "下方选择的图标样式、强调色与透明底会直接呈现在任务栏小组件上；托盘图标仍收起。" };
-    }
-    if (key === "ring") {
-      return { scope: "fixed", title: label + " · 固定状态配色",
-        text: "经典圆环使用固定的状态配色，不受图标样式、强调色与透明底影响；想换外观可切换上方样式。" };
-    }
-    if (!s && !a && !b) {
-      return { scope: "fixed", title: label + " · 固定外观",
-        text: "此样式使用固定的造型与配色，不读取图标样式、强调色或透明底；下方只保留仍会生效的显示位置。" };
-    }
-    if (a && !s && !b) {
-      return { scope: "accent", title: label + " · 强调色可调",
-        text: "任务栏上的强调色会跟随下方选择；图标样式与透明底不作用于它，所以不会显示。" };
-    }
-    if (s && a && b) {
-      return { scope: "accent", title: label + " · 所见即所得",
-        text: "下方选择的图标样式、强调色与透明底会直接呈现在任务栏小组件上。" };
-    }
-    const parts = [];
-    if (s) parts.push("图标样式");
-    if (a) parts.push("强调色");
-    if (b) parts.push("透明底");
-    return { scope: parts.length ? "accent" : "fixed", title: label + " · 按需显示",
-      text: "此样式只读取" + parts.join("、") + "，下方只显示会真正作用于它的选项。" };
+    if (key === "signature") return { scope: "accent", title: label + " · Adjustable accent", text: "The taskbar capsule follows the accent selected below. Icon style and transparent background don't apply to it, so they are hidden." };
+    if (key === "auto") return { scope: "accent", title: label + " · What you see is what you get", text: "The icon style, accent and transparent background selected below render directly on the taskbar widget. The tray icon stays hidden." };
+    if (key === "ring") return { scope: "fixed", title: label + " · Fixed status colors", text: "The classic ring keeps its fixed status palette and ignores icon style, accent and transparent background. Switch styles above to change its look." };
+    if (!s && !a && !b) return { scope: "fixed", title: label + " · Fixed appearance", text: "This style uses a fixed shape and palette and ignores icon style, accent and transparent background. Only display location remains below." };
+    if (a && !s && !b) return { scope: "accent", title: label + " · Adjustable accent", text: "Its accent follows the selection below. Icon style and transparent background don't apply to it and are hidden." };
+    if (s && a && b) return { scope: "accent", title: label + " · What you see is what you get", text: "The icon style, accent and transparent background below render directly on the taskbar widget." };
+    const parts = []; if (s) parts.push("icon style"); if (a) parts.push("accent"); if (b) parts.push("transparent background");
+    return { scope: parts.length ? "accent" : "fixed", title: label + " · Only what applies", text: "This style only reads " + parts.join(", ") + ". Options are shown only when they truly affect it." };
   }
 
   function activeTargetName() {
     const v = ui.appearance.values;
-    if (v && v.taskbar_widget === false) return "托盘图标";
-    if (v && v.taskbar_widget === true) return "任务栏小组件";
-    return "当前显示位置";
+    if (v && v.taskbar_widget === false) return t("target.tray");
+    if (v && v.taskbar_widget === true) return t("target.widget");
+    return t("target.current");
   }
-  function idleStatusText() { return "更改会立即应用到" + activeTargetName(); }
-  function savingStatusText() { return "正在应用到" + activeTargetName() + "…"; }
-  function savedStatusText(isReset) { return (isReset ? "已恢复默认" : "已保存") + " · 立即生效 · " + activeTargetName(); }
+  function activeActionLabel() {
+    const a = ui.appearance.action;
+    if (a && a.kind === "label") return isEn() ? a.en : a.zh;
+    if (a && a.kind === "language") { const lang = ui.appearance.values && ui.appearance.values.language; return lang === "en-US" ? "English" : "简体中文"; }
+    return activeTargetName();
+  }
+  function idleStatusText() {
+    const st = ui.appearance;
+    if (st.activePage === "appearance" || !st.activePage) return st.values ? t("idle.on", { label: activeTargetName() }) : t("trial.source");
+    return t("trial.source");
+  }
+  function savingStatusText(action) {
+    if (action && action.kind === "label") return t("saving.generic", { label: activeActionLabel() });
+    if (action && action.kind === "autostart") return t("saving.generic", { label: t("gen.autostart") });
+    if (action && action.kind === "language") return t("saving.language");
+    return t("saving.on", { label: activeTargetName() });
+  }
+  function savedStatusText(isReset) {
+    const st = ui.appearance, a = st.action;
+    if (isReset) return t("reset.on", { label: activeTargetName() });
+    if (a && a.kind === "label") return t("saved.generic", { label: activeActionLabel() });
+    if (a && a.kind === "autostart") return t("saved.generic", { label: t("gen.autostart") });
+    if (a && a.kind === "language") return t("saved.language", { label: a.langLabel || activeActionLabel() });
+    return t("saved.on", { label: activeTargetName() });
+  }
   function setIdleStatus() { setAsStatus("idle", idleStatusText()); }
 
   function validSettingsPayload(res) {
     return !!(res && res.ok === true && res.values && typeof res.values === "object" &&
       Array.isArray(res.styles) && Array.isArray(res.accents) && Array.isArray(res.widget_styles));
   }
-
-  function settingsErrorText(err) {
-    if (!err) return "未知错误";
-    if (typeof err === "string") return err;
-    return err.message ? String(err.message) : String(err);
+  function localizeServerError(message) {
+    const msg = String(message || "");
+    if (!isEn()) return msg;
+    if (!msg || /[\u4e00-\u9fff]/.test(msg) === false) return msg || t("err.unknown");
+    if (msg.indexOf("读取外观设置失败") >= 0 || msg.indexOf("读取设置失败") >= 0) return t("err.load") + " — make sure the data folder is readable, then retry.";
+    if (msg.indexOf("配置未能写入") >= 0) return "Couldn't save — the data folder may not be writable. Your previous settings are still active.";
+    if (msg.indexOf("恢复默认") >= 0) return t("err.reset");
+    if (msg.indexOf("保存失败") >= 0) return t("err.save");
+    if (msg.indexOf("开机自动启动") >= 0) return "Couldn't change Launch at sign-in. Windows may have blocked the change.";
+    if (msg.indexOf("设备当前不可用") >= 0) return "That device is no longer available. Choose another one.";
+    if (msg.indexOf("不支持") >= 0) return "That option isn't available.";
+    if (msg.indexOf("只能是开或关") >= 0) return "This setting must be on or off.";
+    return t("err.save");
   }
-
-  function hexToRgb(hex) {
-    const m = /^#([0-9a-fA-F]{6})$/.exec(String(hex || ""));
-    if (!m) return null;
-    const n = parseInt(m[1], 16);
-    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  function settingsErrorText(err) {
+    if (!err) return t("err.unknown");
+    let text = typeof err === "string" ? err : (err.message ? String(err.message) : String(err));
+    if (/[\u4e00-\u9fff]/.test(text)) return localizeServerError(text);
+    return text || t("err.unknown");
   }
 
   function collectPreviews(data) {
     const out = {};
-    ((data && data.styles) || []).forEach(function (row) {
-      if (row && row.key) out[row.key] = typeof row.preview === "string" ? row.preview : "";
-    });
+    ((data && data.styles) || []).forEach(function (row) { if (row && row.key) out[row.key] = typeof row.preview === "string" ? row.preview : ""; });
     return out;
   }
-
   function setAsStatus(tone, text, detail) {
     const box = $("appearanceStatus");
     box.dataset.tone = tone;
@@ -509,22 +628,17 @@
     $("appearanceStatusText").textContent = text || "";
     if (detail) box.title = String(detail); else box.removeAttribute("title");
   }
-
   function setAppearanceView(view, errorText) {
     $("appearanceLoading").hidden = view !== "loading";
     $("appearanceError").hidden = view !== "error";
     $("appearanceContent").hidden = view !== "content";
-    if (view === "error") $("appearanceErrorText").textContent = errorText || "请稍后重试。";
+    if (view === "error") $("appearanceErrorText").textContent = errorText || t("loading.unknown");
+    ["appearanceRetry"].forEach(function (id) { if ($(id)) $(id).disabled = false; });
+    $$("#settingsTabs .as-tab").forEach(function (b) { b.disabled = view !== "content"; });
   }
-
   function setUnderlyingInert(on) {
-    const nodes = [$("titlebar"), document.querySelector(".content")];
-    nodes.forEach(function (el) {
-      if (!el) return;
-      if (on) el.setAttribute("inert", ""); else el.removeAttribute("inert");
-    });
+    [$("titlebar"), document.querySelector(".content")].forEach(function (el) { if (!el) return; if (on) el.setAttribute("inert", ""); else el.removeAttribute("inert"); });
   }
-
   function disarmReset(resetIdle) {
     const st = ui.appearance;
     if (st.resetTimer) { window.clearTimeout(st.resetTimer); st.resetTimer = 0; }
@@ -532,50 +646,70 @@
     st.resetArmed = false;
     const btn = $("appearanceReset");
     btn.classList.remove("is-armed");
-    btn.textContent = "恢复默认";
+    btn.textContent = t("reset.label");
     if (resetIdle && st.open) setIdleStatus();
   }
 
+  /* ───────── Catalog rendering (localized, still 100% API-driven) ───────── */
   function ensureCatalog(data) {
     const st = ui.appearance;
     const sig = JSON.stringify([
+      I18N.lang,
       (data.styles || []).map(function (s) { return [String(s.key), String(s.label)]; }),
-      (data.accents || []).map(function (a) { return [String(a.key), String(a.label), String(a.hex)]; }),
-      (data.widget_styles || []).map(function (w) {
-        return [String(w.key), String(w.label), effectsForWidget(data, String(w.key))];
-      }),
+      (data.accents || []).map(function (a) { return [String(a.key), String(a.zh || a.label), String(a.en || a.label_en), String(a.hex), String(a.soft)]; }),
+      (data.status_low_options || []).map(function (a) { return [String(a.key), String(a.label), String(a.label_en), a.hex, a.soft, a.deep]; }),
+      (data.status_critical_options || []).map(function (a) { return [String(a.key), String(a.label), String(a.label_en), a.hex, a.soft, a.deep]; }),
+      (data.widget_styles || []).map(function (w) { return [String(w.key), String(w.label), effectsForWidget(data, String(w.key))]; }),
       data.widget_effects || null, data.effects || null, data.tray_effects || null
     ]);
     if (sig === st.catalogSig) return;
     st.catalogSig = sig;
 
     $("styleGrid").innerHTML = (data.styles || []).map(function (s) {
-      const label = String(s.label == null ? s.key : s.label);
+      const label = styleLabel(String(s.key), String(s.label == null ? s.key : s.label));
       return '<button class="style-tile no-preview" type="button" role="radio" aria-checked="false" tabindex="-1" data-style="' + esc(s.key) + '" aria-label="' + esc(label) + '">' +
         '<span class="style-visual" aria-hidden="true"><img class="style-img" alt="" draggable="false"><span class="style-fallback">' + esc(label.slice(0, 1)) + '</span></span>' +
-        '<span class="style-name">' + esc(label) + '</span>' +
-        '<span class="style-check" aria-hidden="true">' + AS_CHECK + '</span></button>';
+        '<span class="style-name">' + esc(label) + '</span><span class="style-check" aria-hidden="true">' + AS_CHECK + '</span></button>';
     }).join("");
 
     st.accents = (data.accents || []).map(function (a) {
-      const hex = /^#[0-9a-fA-F]{6}$/.test(String(a.hex)) ? String(a.hex) : "#a6f5bf";
-      return { key: String(a.key), label: String(a.label == null ? a.key : a.label), hex: hex, rgb: hexToRgb(hex) };
+      const hex = /^#[0-9a-fA-F]{6}$/.test(String(a.hex)) ? String(a.hex) : "#44d62c";
+      return { key: String(a.key), label: String(a.zh || a.label || a.key), label_en: String(a.en || a.label_en || a.key), hex: hex, soft: /^#[0-9a-fA-F]{6}$/.test(String(a.soft)) ? String(a.soft) : hex, rgb: hexToRgb(hex) || [68, 214, 44], swatch: /^#[0-9a-fA-F]{6}$/.test(String(a.soft)) ? String(a.soft) : hex };
     });
     $("accentGrid").innerHTML = st.accents.map(function (a) {
       return '<button class="accent-option" type="button" role="radio" aria-checked="false" tabindex="-1" data-accent="' + esc(a.key) + '" style="--sw:' + a.hex + ';--sw-rgb:' + a.rgb.join(", ") + '">' +
-        '<span class="accent-dot" aria-hidden="true">' + AS_CHECK + '</span>' +
-        '<span class="accent-name">' + esc(a.label) + '</span>' +
+        '<span class="accent-dot" aria-hidden="true">' + AS_CHECK + '</span><span class="accent-name">' + esc(isEn() ? a.label_en : a.label) + '</span>' +
         '<span class="accent-hex" aria-hidden="true">' + esc(a.hex.toUpperCase()) + '</span></button>';
     }).join("");
 
+    function colorOptions(rows, group) {
+      return (rows || []).map(function (a) {
+        const hex = /^#[0-9a-fA-F]{6}$/.test(String(a.hex)) ? String(a.hex) : "#8f9bff";
+        const soft = /^#[0-9a-fA-F]{6}$/.test(String(a.soft)) ? String(a.soft) : hex;
+        const deep = /^#[0-9a-fA-F]{6}$/.test(String(a.deep)) ? String(a.deep) : hex;
+        const label = isEn() ? String(a.label_en || a.label || a.key) : String(a.label || a.key);
+        return { key: String(a.key), label: String(a.label || a.key), label_en: String(a.label_en || a.label || a.key), hex: hex, soft: soft, deep: deep };
+      });
+    }
+    st.lowOptions = colorOptions(data.status_low_options || [], "low");
+    st.criticalOptions = colorOptions(data.status_critical_options || [], "critical");
+    function colorMarkup(rows) {
+      return rows.map(function (a) {
+        return '<button class="status-color-option" type="button" role="radio" aria-checked="false" tabindex="-1" data-status-color="' + esc(a.key) + '" style="--c:' + a.hex + ';--c-rgb:' + rgbCsv(rgbOf(a.hex)) + ';--c-soft:' + a.soft + ';--c-deep:' + a.deep + '" title="' + esc(a.hex.toUpperCase()) + '">' +
+          '<span class="status-dot" aria-hidden="true">' + AS_CHECK + '</span><span class="status-color-name">' + esc(isEn() ? a.label_en : a.label) + '</span></button>';
+      }).join("");
+    }
+    $("lowColorGrid").innerHTML = colorMarkup(st.lowOptions);
+    $("criticalColorGrid").innerHTML = colorMarkup(st.criticalOptions);
+
     $("locationGroup").innerHTML = LOCATION_OPTIONS.map(function (o) {
-      return '<button class="choice-option" type="button" role="radio" aria-checked="false" tabindex="-1" data-location="' + o.key + '">' + o.icon + '<span>' + esc(o.label) + '</span></button>';
+      return '<button class="choice-option" type="button" role="radio" aria-checked="false" tabindex="-1" data-location="' + o.key + '">' + o.icon + '<span>' + esc(isEn() ? o.en : o.zh) + '</span></button>';
     }).join("");
 
     st.widgetLabels = {};
     $("widgetStyleGroup").innerHTML = (data.widget_styles || []).map(function (w) {
       const key = String(w.key);
-      const label = String(w.label == null ? key : w.label);
+      const label = widgetLabel(key, String(w.label == null ? key : w.label));
       st.widgetLabels[key] = label;
       return '<button class="widget-option" type="button" role="radio" aria-checked="false" tabindex="-1" data-widget-style="' + esc(key) + '">' +
         '<span class="ws-icon" aria-hidden="true">' + (WIDGET_ICONS[key] || WIDGET_ICONS.fallback) + '</span>' +
@@ -584,27 +718,52 @@
     }).join("");
   }
 
-  // 根据当前可见目标与后端能力表，只显示真正会生效的控件并重排章节编号 / 文案。
+  function paintChrome(st) {
+    const v = st.values;
+    const page = st.activePage || "appearance";
+    const isWidget = !!(v && v.taskbar_widget);
+    const chip = $("appearanceTargetChip");
+    if (page === "appearance") {
+      chip.hidden = false;
+      $("appearanceTargetPrefix").textContent = tr("作用于", "Affects");
+      $("appearanceTargetText").textContent = isWidget ? t("target.widget") : t("target.tray");
+      $("appearanceDesc").textContent = isWidget
+        ? tr("当前调整的是任务栏电量小组件；下方只显示会真正作用于它的选项。", "You're styling the taskbar battery widget. Only options that truly affect it are shown.")
+        : tr("当前调整的是通知区域的托盘图标；下方图标样式、强调色与透明底都会直接作用于它。", "You're styling the notification-area tray icon. Icon style, accent and transparent background apply directly to it.");
+    } else {
+      chip.hidden = true;
+      $("appearanceDesc").textContent = page === "general"
+        ? tr("这些偏好会立即保存；通知、更新和开机启动由托盘在后台自动接管。", "These preferences save immediately. Notifications, updates and startup are handled by the background tray process.")
+        : page === "language" ? tr("选择界面语言，主面板、设置中心与提示文案会立即切换。", "Choose your interface language. The dashboard, Settings Center and messages switch immediately.")
+          : tr("版本、作者与开源信息。", "Version, author and open-source information.");
+    }
+    const onAppearance = page === "appearance";
+    if (!st.resetArmed) $("appearanceReset").textContent = t("reset.label");
+    $("appearanceReset").hidden = !onAppearance || !(st.lastGood && st.values);
+    $("appearanceResetSep").hidden = !onAppearance || !(st.lastGood && st.values);
+    if (!onAppearance) disarmReset(false);
+    if ($("appearanceStatus").dataset.tone === "idle") setIdleStatus();
+  }
+
+  /* ───────── Appearance page ───────── */
   function paintContext(st, v, eff, isWidget, showSurface) {
     const key = v.widget_icon_style;
-    const widgetLabel = st.widgetLabels[key] || key;
-    const scope = scopeCopy(key, widgetLabel, eff);
-
+    const widgetLabelText = widgetLabel(key, st.widgetLabels[key] || key);
+    const scope = scopeCopy(key, widgetLabelText, eff);
     $("appearanceSheet").dataset.target = isWidget ? "widget" : "tray";
     $("appearanceSheet").dataset.scope = isWidget ? scope.scope : "full";
-    $("appearanceTargetText").textContent = isWidget ? "任务栏小组件" : "托盘图标";
-    $("appearanceDesc").textContent = isWidget
-      ? "当前调整的是任务栏电量小组件；下方只显示会真正作用于它的选项。"
-      : "当前调整的是通知区域的托盘图标；下方图标样式、强调色与透明底都会直接作用于它。";
 
     $("widgetStyleSection").hidden = !isWidget;
     $("styleSection").hidden = !eff.icon_style;
-    $("accentSection").hidden = !eff.icon_accent;
+    // 2.0.2: the accent always recolors the main UI and the low/critical palettes always apply there,
+    // so these two sections stay visible even when the selected widget style ignores them.
+    $("accentSection").hidden = false;
+    $("statusSection").hidden = false;
     $("surfaceRow").hidden = !showSurface;
     $("appearanceOptionsPanel").classList.toggle("is-location-only", !showSurface);
 
     let step = 0;
-    $$(".as-step", $("appearanceContent")).forEach(function (badge) {
+    $$(".as-step", $("page-appearance")).forEach(function (badge) {
       const sec = badge.closest(".as-section");
       if (sec && !sec.hidden) { step += 1; badge.textContent = (step < 10 ? "0" : "") + step; }
     });
@@ -615,136 +774,174 @@
     $("widgetScopeNote").dataset.scope = scope.scope;
     $("widgetScopeIcon").innerHTML = WIDGET_ICONS[key] || WIDGET_ICONS.fallback;
 
-    $("asStyleTitleText").textContent = isWidget ? "电量图标样式" : "托盘图标样式";
-    $("asStyleHint").textContent = isWidget
-      ? "所选造型会直接显示在任务栏小组件上"
-      : "所选造型会直接替换通知区域的托盘图标";
-    $("asAccentHint").textContent = isWidget
-      ? (key === "signature" ? "任务栏胶囊的强调色跟随这里的选择"
-        : key === "auto" ? "图标与胶囊会一起换上所选强调色"
-          : "所选强调色会应用到当前任务栏样式")
-      : "直接改变托盘图标的主色";
-    $("asOptionsTitleText").textContent = showSurface ? "底色与位置" : "显示位置";
-    $("asOptionsHint").textContent = showSurface ? "这里的更改会立即生效" : "切换显示位置后，选项会随可见目标变化";
-
-    if ($("appearanceStatus").dataset.tone === "idle") setIdleStatus();
+    $("asStyleTitleText").textContent = isEn() ? (isWidget ? "Battery icon style" : "Tray icon style") : (isWidget ? "电量图标样式" : "托盘图标样式");
+    $("asStyleHint").textContent = isEn()
+      ? (isWidget ? "Renders directly on the taskbar widget" : "Replaces the tray icon in the notification area")
+      : (isWidget ? "所选造型会直接显示在任务栏小组件上" : "所选造型会直接替换通知区域的托盘图标");
+    const accentTitle = $("asAccentTitleText");
+    accentTitle.textContent = tr("主题强调色", "Theme accent");
+    $("asAccentHint").textContent = isEn()
+      ? (key === "ring" && isWidget ? "Recolors the panel & tray icons; the classic ring keeps its fixed palette" : "Recolors the dashboard, tray icon and styles that use an accent")
+      : (key === "ring" && isWidget ? "主界面与托盘图标跟随换色；经典圆环保持固定状态色" : "同时为主界面、托盘图标与支持强调色的样式换色");
+    $("asAccentTitle").setAttribute("aria-label", accentTitle.textContent);
+    $("asOptionsTitleText").textContent = showSurface ? tr("底色与位置", "Background & location") : tr("显示位置", "Display location");
+    $("asOptionsHint").textContent = showSurface ? tr("这里的更改会立即生效", "Changes here apply immediately") : tr("切换显示位置后，选项会随可见目标变化", "Options adapt to the visible target when you switch location");
+    $("widgetStyleHint").textContent = tr("先选样式，下方只显示会作用于它的选项", "Pick a style first — only options that affect it are shown below");
+    $("widgetStyleLabel").textContent = tr("任务栏电量样式", "Taskbar battery style");
+    paintChrome(st);
   }
 
   function paintSettings() {
-    const st = ui.appearance;
-    const v = st.values;
+    const st = ui.appearance, v = st.values;
     if (!v) return;
     const sheet = $("appearanceSheet");
     const eff = effectsFor(st);
     const isWidget = !!v.taskbar_widget;
     const showSurface = !!eff.icon_hide_bg;
-    // 只有强调色真的会作用到当前可见目标时才用所选颜色给整张卡片染色；
-    // 例如经典圆环不读取 icon_accent，界面就回到品牌薄荷色，不制造“已生效”的错觉。
-    const chosen = eff.icon_accent ? st.accents.find(function (a) { return a.key === v.icon_accent; }) : null;
+    // The settings sheet itself always follows the global accent; fixed-palette ring explains its own scope below.
+    const chosen = st.accents.find(function (a) { return a.key === v.icon_accent; });
     const themeAccent = chosen || BRAND_ACCENT;
     sheet.style.setProperty("--accent", themeAccent.hex);
-    sheet.style.setProperty("--accent-rgb", themeAccent.rgb.join(", "));
+    sheet.style.setProperty("--accent-rgb", (chosen ? chosen.rgb : themeAccent.rgb).join(", "));
 
     $$(".style-tile", $("styleGrid")).forEach(function (btn) {
-      const key = btn.dataset.style;
-      const on = v.icon_style === key;
-      btn.setAttribute("aria-checked", on ? "true" : "false");
-      btn.tabIndex = on ? 0 : -1;
-      // 关闭透明底时 icon_styles 输出整块不透明深绿画布；预览里把画布边角收圆，和卡片语言一致。
+      const key = btn.dataset.style, on = v.icon_style === key;
+      btn.setAttribute("aria-checked", on ? "true" : "false"); btn.tabIndex = on ? 0 : -1;
       btn.classList.toggle("is-opaque", !v.icon_hide_bg);
-      const uri = st.previews[key] || "";
-      const img = btn.querySelector(".style-img");
-      if (/^data:image\/png;base64,/.test(uri)) {
-        if (img.getAttribute("src") !== uri) img.src = uri;
-        btn.classList.remove("no-preview");
-      } else {
-        img.removeAttribute("src");
-        btn.classList.add("no-preview");
-      }
+      const uri = st.previews[key] || "", img = btn.querySelector(".style-img");
+      if (/^data:image\/png;base64,/.test(uri)) { if (img.getAttribute("src") !== uri) img.src = uri; btn.classList.remove("no-preview"); }
+      else { img.removeAttribute("src"); btn.classList.add("no-preview"); }
     });
-
     $$(".accent-option", $("accentGrid")).forEach(function (btn) {
-      const on = v.icon_accent === btn.dataset.accent;
-      btn.setAttribute("aria-checked", on ? "true" : "false");
-      btn.tabIndex = on ? 0 : -1;
+      const on = v.icon_accent === btn.dataset.accent; btn.setAttribute("aria-checked", on ? "true" : "false"); btn.tabIndex = on ? 0 : -1;
     });
-
+    $$(".status-color-option", $("lowColorGrid")).forEach(function (btn) { const on = v.status_low === btn.dataset.statusColor; btn.setAttribute("aria-checked", on ? "true" : "false"); btn.tabIndex = on ? 0 : -1; });
+    $$(".status-color-option", $("criticalColorGrid")).forEach(function (btn) { const on = v.status_critical === btn.dataset.statusColor; btn.setAttribute("aria-checked", on ? "true" : "false"); btn.tabIndex = on ? 0 : -1; });
     $("toggleHideBg").setAttribute("aria-checked", v.icon_hide_bg ? "true" : "false");
-
     const locKey = v.taskbar_widget ? "widget" : "tray";
-    $$(".choice-option", $("locationGroup")).forEach(function (btn) {
-      const on = btn.dataset.location === locKey;
-      btn.setAttribute("aria-checked", on ? "true" : "false");
-      btn.tabIndex = on ? 0 : -1;
-    });
+    $$(".choice-option", $("locationGroup")).forEach(function (btn) { const on = btn.dataset.location === locKey; btn.setAttribute("aria-checked", on ? "true" : "false"); btn.tabIndex = on ? 0 : -1; });
     $("locationNote").textContent = v.taskbar_widget
-      ? "两者选其一：小组件会把托盘图标收起来"
-      : "两者选其一：关闭小组件，仅显示托盘图标";
-
-    $$(".widget-option", $("widgetStyleGroup")).forEach(function (btn) {
-      const on = v.widget_icon_style === btn.dataset.widgetStyle;
-      btn.setAttribute("aria-checked", on ? "true" : "false");
-      btn.tabIndex = on ? 0 : -1;
-    });
-
+      ? tr("两者选其一：小组件会把托盘图标收起来", "One or the other: the widget hides the tray icon")
+      : tr("两者选其一：关闭小组件，仅显示托盘图标", "One or the other: the widget is off, only the tray icon is shown");
+    $$(".widget-option", $("widgetStyleGroup")).forEach(function (btn) { const on = v.widget_icon_style === btn.dataset.widgetStyle; btn.setAttribute("aria-checked", on ? "true" : "false"); btn.tabIndex = on ? 0 : -1; });
     $("appearanceReset").disabled = !(st.lastGood && st.values);
     paintContext(st, v, eff, isWidget, showSurface);
   }
 
-  async function loadAppearance() {
+  /* ───────── General / Language / About pages ───────── */
+  function paintGeneral(st) {
+    const v = st.values;
+    if (!v) return;
+    GENERAL_OPTIONS.forEach(function (opt) { const b = $(opt.id); if (b) b.setAttribute("aria-checked", v[opt.key] ? "true" : "false"); });
+    $("toggleAutostart").setAttribute("aria-checked", st.autostart ? "true" : "false");
+    const sel = $("deviceSelect");
+    if (sel) {
+      const rawDevices = Array.isArray(st.devices) ? st.devices.slice() : [];
+      const autoOption = { key: "auto", label: "自动选择（最近使用的设备）", label_en: "Automatic (most recently used)" };
+      const options = rawDevices.some(function (d) { return d.key === "auto"; }) ? rawDevices : [autoOption].concat(rawDevices);
+      // Always keep the currently saved device selectable even if its log just rotated away.
+      if (v.device && v.device !== "auto" && !options.some(function (d) { return d.key === v.device; })) options.push({ key: v.device, label: v.device, label_en: v.device });
+      const sig = I18N.lang + "|" + options.map(function (d) { return d.key + ":" + (isEn() ? (d.label_en || d.label) : d.label); }).join("|");
+      if (sel.dataset.sig !== sig) {
+        sel.dataset.sig = sig;
+        sel.innerHTML = options.map(function (d) { return '<option value="' + esc(d.key) + '">' + esc(isEn() ? (d.label_en || d.label || d.key) : (d.label || d.key)) + "</option>"; }).join("");
+      }
+      sel.value = v.device || "auto";
+    }
+  }
+  function paintLanguage(st) {
+    const lang = st.values ? st.values.language : I18N.lang;
+    $$("#languageGroup .lang-option").forEach(function (btn) { const on = btn.dataset.language === lang; btn.setAttribute("aria-checked", on ? "true" : "false"); btn.tabIndex = on ? 0 : -1; });
+  }
+  function paintAbout(st) {
+    const a = st.about || {};
+    $("aboutName").textContent = a.name || "RazerBatteryTray";
+    $("aboutVersion").textContent = a.version || "";
+    $("aboutAuthor").textContent = a.author || "IchigayaAr1sa";
+    $("aboutLicense").textContent = a.license || "MIT";
+    $("btnGithub").setAttribute("aria-label", (isEn() ? "View RazerBatteryTray by " : "在 GitHub 查看 RazerBatteryTray，作者 ") + (a.author || "IchigayaAr1sa"));
+  }
+  function paintAll(st) {
+    paintSettings(); paintGeneral(st); paintLanguage(st); paintAbout(st); paintChrome(st);
+  }
+
+  function applyServerData(st, res) {
+    st.lastGood = res;
+    st.previews = collectPreviews(res);
+    st.autostart = !!(res.system && res.system.autostart);
+    st.devices = Array.isArray(res.devices) ? res.devices.slice() : [];
+    st.languages = Array.isArray(res.languages) ? res.languages.slice() : [];
+    st.about = res.about || null;
+  }
+  function setActivePage(page, focusTab) {
     const st = ui.appearance;
-    const token = ++st.token;
+    const allowed = ["appearance", "general", "language", "about"];
+    if (allowed.indexOf(page) < 0) page = "appearance";
+    if (st.activePage === page && !focusTab) return;
+    disarmReset(false);
+    st.activePage = page;
+    if (st.pending === 0) st.action = null;
+    $$("#settingsTabs .as-tab").forEach(function (tab) {
+      const on = tab.dataset.page === page;
+      tab.setAttribute("aria-selected", on ? "true" : "false"); tab.tabIndex = on ? 0 : -1;
+      if (on && focusTab) { try { tab.focus({ preventScroll: true }); } catch (_) { tab.focus(); } }
+    });
+    ["appearance", "general", "language", "about"].forEach(function (name) { $("page-" + name).hidden = name !== page; });
+    $("appearanceBody").scrollTop = 0;
+    paintChrome(st);
+    if (st.values) {
+      if (page === "appearance") paintSettings(); else if (page === "general") paintGeneral(st); else if (page === "language") paintLanguage(st); else paintAbout(st);
+    }
+    if (st.pending === 0) setIdleStatus();
+  }
+
+  async function loadAppearance() {
+    const st = ui.appearance, token = ++st.token;
     st.loading = true;
     if (!st.lastGood) {
       setAppearanceView("loading");
       $("appearanceReset").disabled = true;
-      setAsStatus("saving", "正在读取当前外观…");
+      setAsStatus("saving", t("loading.settings"));
     }
-    let message = "";
     try {
       const a = api();
-      if (!a || typeof a.get_settings !== "function") throw new Error("当前界面不支持外观设置");
+      if (!a || typeof a.get_settings !== "function") throw new Error("unsupported");
       const res = await a.get_settings();
       if (!st.open || token !== st.token) return;
-      if (!validSettingsPayload(res)) throw new Error((res && res.error) || "后端返回了无法识别的设置数据");
+      if (!validSettingsPayload(res)) throw new Error((res && res.error) || "invalid payload");
       st.loading = false;
-      st.lastGood = res;
-      st.previews = collectPreviews(res);
+      applyServerData(st, res);
       st.values = Object.assign({}, res.values);
       ensureCatalog(res);
-      paintSettings();
+      applyPaletteFromState(st);
       setAppearanceView("content");
+      paintAll(st);
       setIdleStatus();
     } catch (err) {
       if (!st.open || token !== st.token) return;
       st.loading = false;
-      message = settingsErrorText(err);
-      setAppearanceView("error", message);
+      const raw = err && err.message === "unsupported" ? t("err.unsupported") : (err && err.message === "invalid payload" ? t("err.generic") : settingsErrorText(err));
+      setAppearanceView("error", raw);
       $("appearanceReset").disabled = true;
-      setAsStatus("error", "外观设置暂时不可用", message);
+      setAsStatus("error", tr("设置暂时不可用", "Settings are temporarily unavailable"), raw);
     }
   }
 
   function openAppearance() {
     const st = ui.appearance;
     if (st.open) return;
-    st.open = true;
-    st.loading = true;
-    st.token += 1;
-    st.version += 1;
+    st.open = true; st.loading = true; st.token += 1; st.version += 1;
     st.returnFocus = document.activeElement && document.activeElement !== document.body ? document.activeElement : $("btnSettings");
     disarmReset(false);
     const overlay = $("appearanceOverlay");
     setUnderlyingInert(true);
     $("btnSettings").setAttribute("aria-expanded", "true");
-    overlay.hidden = false;
-    void overlay.offsetWidth;
-    overlay.classList.add("is-open");
+    overlay.hidden = false; void overlay.offsetWidth; overlay.classList.add("is-open");
+    setActivePage("appearance");
+    $$("#settingsTabs .as-tab").forEach(function (tab) { tab.disabled = true; });
     if (st.lastGood && st.values) {
-      st.previews = collectPreviews(st.lastGood);
-      ensureCatalog(st.lastGood);
-      paintSettings();
       setAppearanceView("content");
+      paintAll(st);
       setIdleStatus();
     } else {
       setAppearanceView("loading");
@@ -759,80 +956,113 @@
   function closeAppearance() {
     const st = ui.appearance;
     if (!st.open) return;
-    st.open = false;
-    st.loading = false;
-    st.token += 1;
-    st.version += 1;
+    st.open = false; st.loading = false; st.token += 1; st.version += 1;
     disarmReset(false);
     const overlay = $("appearanceOverlay");
-    overlay.classList.remove("is-open");
-    overlay.hidden = true;
+    overlay.classList.remove("is-open"); overlay.hidden = true;
     setUnderlyingInert(false);
     $("btnSettings").setAttribute("aria-expanded", "false");
-    const target = st.returnFocus && st.returnFocus !== document.body && document.contains(st.returnFocus)
-      ? st.returnFocus : $("btnSettings");
+    const target = st.returnFocus && st.returnFocus !== document.body && document.contains(st.returnFocus) ? st.returnFocus : $("btnSettings");
     try { target.focus({ preventScroll: true }); } catch (_) { try { target.focus(); } catch (__) { /* ignore */ } }
     if (ui.deferredWhatsNew) {
-      const pending = ui.deferredWhatsNew;
-      ui.deferredWhatsNew = null;
+      const pending = ui.deferredWhatsNew; ui.deferredWhatsNew = null;
       window.setTimeout(function () {
         if (ui.appearance.open) { ui.deferredWhatsNew = pending; return; }
         if (ui.sheetOpen) return;
-        ui.sheetSeen = true;
-        showSheet(pending);
+        ui.sheetSeen = true; showSheet(pending);
       }, 180);
     }
   }
 
-  function requestSetting(key, value) {
+  function rollbackToGood(st, failedKey) {
+    if (!st.lastGood) return;
+    st.values = Object.assign({}, st.lastGood.values);
+    st.previews = collectPreviews(st.lastGood);
+    st.autostart = !!(st.lastGood.system && st.lastGood.system.autostart);
+    st.devices = Array.isArray(st.lastGood.devices) ? st.lastGood.devices.slice() : [];
+    st.about = st.lastGood.about || st.about;
+    st.catalogSig = "";
+    ensureCatalog(st.lastGood);
+    applyPalette(st.lastGood.palette || paletteFromState(st));
+    if (failedKey === "language") applyLanguage(st.lastGood.values.language, true);
+    paintAll(st);
+  }
+
+  function requestSetting(key, value, opts) {
     const st = ui.appearance;
+    opts = opts || {};
     if (!st.values || st.values[key] === value) return st.chain;
+    const action = opts.action || ((opts.labelZh || opts.labelEn) ? { kind: "label", zh: opts.labelZh || "", en: opts.labelEn || "" } : { kind: "target" });
+    st.action = action;
     st.values = Object.assign({}, st.values, { [key]: value });
-    paintSettings();
+    if (key === "language") applyLanguage(value, true);
+    else { applyPaletteFromState(st); paintSettings(); paintGeneral(st); }
     const version = ++st.version;
     st.pending += 1;
-    setAsStatus("saving", savingStatusText());
+    setAsStatus("saving", savingStatusText(action));
     st.chain = st.chain.then(async function () {
       try {
         const a = api();
-        if (!a || typeof a.set_setting !== "function") throw new Error("当前界面不支持修改外观");
+        if (!a || typeof a.set_setting !== "function") throw new Error(t("err.unsupported"));
         const res = await a.set_setting(key, value);
-        if (!validSettingsPayload(res)) throw new Error((res && res.error) || "保存失败，请重试");
-        st.lastGood = res;
-        st.previews = collectPreviews(res);
+        if (!validSettingsPayload(res)) throw new Error((res && res.error) || t("err.save"));
+        applyServerData(st, res);
         if (version === st.version) {
           st.values = Object.assign({}, res.values);
           ensureCatalog(res);
-          paintSettings();
+          applyPalette(res.palette || paletteFromState(st));
+          if (key === "language") applyLanguage(st.values.language, true);
+          paintAll(st);
           setAsStatus("saved", savedStatusText(false));
+          if (key === "language") window.setTimeout(function () { poll(); }, 45);
         }
       } catch (err) {
         if (version === st.version) {
-          if (st.lastGood) {
-            st.values = Object.assign({}, st.lastGood.values);
-            st.previews = collectPreviews(st.lastGood);
-            ensureCatalog(st.lastGood);
-            paintSettings();
-          }
-          const msg = settingsErrorText(err) || "保存失败，请重试";
+          rollbackToGood(st, key);
+          const msg = settingsErrorText(err) || t("err.save");
           setAsStatus("error", msg, msg);
         }
-      } finally {
-        st.pending = Math.max(0, st.pending - 1);
-      }
+      } finally { st.pending = Math.max(0, st.pending - 1); }
+    });
+    return st.chain;
+  }
+
+  function requestAutostart(value) {
+    const st = ui.appearance;
+    if (!st.values || st.autostart === value) return st.chain;
+    st.action = { kind: "autostart" };
+    st.autostart = value; paintGeneral(st);
+    const version = ++st.version; st.pending += 1;
+    setAsStatus("saving", savingStatusText(st.action));
+    st.chain = st.chain.then(async function () {
+      try {
+        const a = api();
+        if (!a || typeof a.set_autostart !== "function") throw new Error(t("err.unsupported"));
+        const res = await a.set_autostart(value);
+        if (!res || !res.ok) throw new Error((res && res.error) || t("err.generic"));
+        st.autostart = !!res.autostart;
+        if (st.lastGood) st.lastGood.system = Object.assign({}, st.lastGood.system || {}, { autostart: st.autostart });
+        if (version === st.version) { paintGeneral(st); setAsStatus("saved", savedStatusText(false)); }
+      } catch (err) {
+        if (version === st.version) {
+          st.autostart = !!(st.lastGood && st.lastGood.system && st.lastGood.system.autostart);
+          paintGeneral(st);
+          const msg = settingsErrorText(err) || t("err.generic");
+          setAsStatus("error", msg, msg);
+        }
+      } finally { st.pending = Math.max(0, st.pending - 1); }
     });
     return st.chain;
   }
 
   function armReset() {
     const st = ui.appearance;
-    if (!st.values || !st.lastGood) return;
+    if (!st.values || !st.lastGood || st.activePage !== "appearance") return;
     if (st.resetArmed) { executeReset(); return; }
     st.resetArmed = true;
     const btn = $("appearanceReset");
-    btn.classList.add("is-armed");
-    btn.textContent = "再点一次确认";
-    setAsStatus("idle", "再次点击即可恢复默认外观");
+    btn.classList.add("is-armed"); btn.textContent = t("reset.arm");
+    setAsStatus("idle", t("reset.idle"));
     if (st.resetTimer) window.clearTimeout(st.resetTimer);
     st.resetTimer = window.setTimeout(function () { disarmReset(true); }, 3600);
   }
@@ -840,37 +1070,30 @@
   function executeReset() {
     const st = ui.appearance;
     disarmReset(false);
-    const version = ++st.version;
-    st.pending += 1;
-    setAsStatus("saving", "正在恢复默认…");
+    st.action = { kind: "target" };
+    const version = ++st.version; st.pending += 1;
+    setAsStatus("saving", t("saving.reset"));
     st.chain = st.chain.then(async function () {
       try {
         const a = api();
-        if (!a || typeof a.reset_settings !== "function") throw new Error("当前界面不支持恢复默认");
+        if (!a || typeof a.reset_settings !== "function") throw new Error(t("err.unsupported"));
         const res = await a.reset_settings();
-        if (!validSettingsPayload(res)) throw new Error((res && res.error) || "恢复默认失败，请重试");
-        st.lastGood = res;
-        st.previews = collectPreviews(res);
+        if (!validSettingsPayload(res)) throw new Error((res && res.error) || t("err.reset"));
+        applyServerData(st, res);
         if (version === st.version) {
           st.values = Object.assign({}, res.values);
           ensureCatalog(res);
-          paintSettings();
+          applyPalette(res.palette || paletteFromState(st));
+          paintAll(st);
           setAsStatus("saved", savedStatusText(true));
         }
       } catch (err) {
         if (version === st.version) {
-          if (st.lastGood) {
-            st.values = Object.assign({}, st.lastGood.values);
-            st.previews = collectPreviews(st.lastGood);
-            ensureCatalog(st.lastGood);
-            paintSettings();
-          }
-          const msg = settingsErrorText(err) || "恢复默认失败，请重试";
+          rollbackToGood(st, null);
+          const msg = settingsErrorText(err) || t("err.reset");
           setAsStatus("error", msg, msg);
         }
-      } finally {
-        st.pending = Math.max(0, st.pending - 1);
-      }
+      } finally { st.pending = Math.max(0, st.pending - 1); }
     });
   }
 
@@ -880,11 +1103,8 @@
       .filter(function (el) { return el.tabIndex >= 0 && !el.hidden && el.getClientRects().length > 0 && !el.closest("[hidden]"); });
     if (!nodes.length) { ev.preventDefault(); sheet.focus(); return; }
     const first = nodes[0], last = nodes[nodes.length - 1], active = document.activeElement;
-    if (ev.shiftKey) {
-      if (active === first || active === sheet || !sheet.contains(active)) { ev.preventDefault(); last.focus(); }
-    } else if (active === last || !sheet.contains(active)) {
-      ev.preventDefault(); first.focus();
-    }
+    if (ev.shiftKey) { if (active === first || active === sheet || !sheet.contains(active)) { ev.preventDefault(); last.focus(); } }
+    else if (active === last || !sheet.contains(active)) { ev.preventDefault(); first.focus(); }
   }
 
   function bindRadioGroup(container, onPick) {
@@ -896,20 +1116,57 @@
     container.addEventListener("keydown", function (ev) {
       const keys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"];
       if (keys.indexOf(ev.key) < 0) return;
-      const items = $$('[role="radio"]', container).filter(function (b) { return !b.disabled; });
+      const items = $$('[role="radio"]', container).filter(function (b) { return !b.disabled && b.getClientRects().length > 0; });
       if (!items.length) return;
       ev.preventDefault();
       const cur = items.indexOf(document.activeElement);
       let next;
       if (ev.key === "Home") next = 0;
       else if (ev.key === "End") next = items.length - 1;
-      else {
-        const dir = (ev.key === "ArrowRight" || ev.key === "ArrowDown") ? 1 : -1;
-        next = ((cur < 0 ? 0 : cur) + dir + items.length) % items.length;
-      }
-      items[next].focus();
-      items[next].click();
+      else { const dir = (ev.key === "ArrowRight" || ev.key === "ArrowDown") ? 1 : -1; next = ((cur < 0 ? 0 : cur) + dir + items.length) % items.length; }
+      items[next].focus(); items[next].click();
     });
+  }
+
+  /* ───────── Interface language (zh-CN / en-US) ───────── */
+  function rerenderDashboardForLanguage() {
+    const s = ui.latest;
+    if (!s) return;
+    applyBattery(s.battery || {});
+    applyEstimate(s.estimate || {});
+    applyDpi(s.dpi || {});
+    applyUsage(s.usage || null);
+    renderChart(ui.range);
+    if (ui.sheetOpen && ui.sheetData) {
+      const restoreFocus = document.activeElement && document.activeElement.id === "sheetOk";
+      showSheet(ui.sheetData);
+      if (!restoreFocus) { try { $("sheetOk").blur(); } catch (_) { /* ignore */ } }
+    }
+  }
+  function applyLanguage(code, rerender) {
+    I18N.setLang(code);
+    I18N.apply(document);
+    const st = ui.appearance;
+    if (st.lastGood && st.open) {
+      st.catalogSig = "";
+      ensureCatalog(st.lastGood);
+      applyPaletteFromState(st);
+      paintAll(st);
+    }
+    const btnMin = $("btnMax");
+    if (btnMin && btnMin.classList.contains("is-maximized")) setMaximized(true);
+    if (rerender !== false) rerenderDashboardForLanguage();
+  }
+  async function initTheme() {
+    try {
+      const a = api();
+      if (!a || typeof a.get_settings !== "function") return;
+      const res = await a.get_settings();
+      if (!validSettingsPayload(res)) return;
+      ui.bootSettings = res;
+      if (res.values && res.values.language) applyLanguage(res.values.language, false);
+      if (res.palette) applyPalette(res.palette);
+    } catch (_) { /* theme is non-fatal: the dashboard keeps the default mint palette */ }
   }
 
   /* ───────── State apply / polling ───────── */
@@ -944,13 +1201,14 @@
 
   async function poll() {
     const a = api();
-    if (ui.busy || !a) return;
+    if (!a) return;
+    if (ui.busy) { ui.pollAgain = true; return; }
     ui.busy = true;
     try {
       const s = await a.get_state();
       if (s && s.ok) applyState(s);
       else if (s && !s.ok) {
-        reportError("后端生成状态失败: " + s.error);
+        reportError("backend get_state failed: " + s.error);
         $("app").classList.remove("loading");
       }
     } catch (err) {
@@ -958,6 +1216,7 @@
       $("app").classList.remove("loading");
     } finally {
       ui.busy = false;
+      if (ui.pollAgain) { ui.pollAgain = false; window.setTimeout(poll, 0); }
     }
   }
 
@@ -983,8 +1242,9 @@
   function setMaximized(max) {
     const btn = $("btnMax");
     btn.innerHTML = max ? ICON_RESTORE : ICON_MAX;
-    btn.title = max ? "还原" : "最大化";
-    btn.setAttribute("aria-label", max ? "还原" : "最大化");
+    btn.classList.toggle("is-maximized", !!max);
+    btn.title = max ? t("win.restore") : t("win.maximize");
+    btn.setAttribute("aria-label", max ? t("win.restore") : t("win.maximize"));
   }
   async function toggleMax() {
     const a = api();
@@ -1053,6 +1313,72 @@
       if (!ui.appearance.values || ui.appearance.values.widget_icon_style === btn.dataset.widgetStyle) return;
       requestSetting("widget_icon_style", btn.dataset.widgetStyle);
     });
+    bindRadioGroup($("lowColorGrid"), function (btn) {
+      disarmReset(true);
+      if (!ui.appearance.values || ui.appearance.values.status_low === btn.dataset.statusColor) return;
+      requestSetting("status_low", btn.dataset.statusColor);
+    });
+    bindRadioGroup($("criticalColorGrid"), function (btn) {
+      disarmReset(true);
+      if (!ui.appearance.values || ui.appearance.values.status_critical === btn.dataset.statusColor) return;
+      requestSetting("status_critical", btn.dataset.statusColor);
+    });
+
+    // Settings Center tabs: click or arrow-key roving, automatic activation, ARIA selected.
+    $$("#settingsTabs .as-tab").forEach(function (tab) {
+      tab.addEventListener("click", function () { if (!tab.disabled) setActivePage(tab.dataset.page, false); });
+      tab.addEventListener("keydown", function (ev) {
+        const keys = ["ArrowLeft", "ArrowRight", "Home", "End"];
+        if (keys.indexOf(ev.key) < 0 || tab.disabled) return;
+        ev.preventDefault();
+        const tabs = $$("#settingsTabs .as-tab").filter(function (x) { return !x.disabled; });
+        let idx = tabs.indexOf(tab);
+        if (ev.key === "Home") idx = 0; else if (ev.key === "End") idx = tabs.length - 1; else idx = (idx + (ev.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+        setActivePage(tabs[idx].dataset.page, true);
+      });
+    });
+
+    // General: contextual boolean settings, startup API, preferred device.
+    GENERAL_OPTIONS.forEach(function (opt) {
+      const btn = $(opt.id);
+      if (!btn) return;
+      btn.addEventListener("click", function () {
+        const st = ui.appearance;
+        if (!st.values) return;
+        const label = t(GENERAL_LABEL_KEYS[opt.key]);
+        requestSetting(opt.key, !st.values[opt.key], { labelZh: label, labelEn: label });
+      });
+    });
+    $("toggleAutostart").addEventListener("click", function () {
+      const st = ui.appearance;
+      if (!st.values) return;
+      requestAutostart(!st.autostart);
+    });
+    $("deviceSelect").addEventListener("change", function () {
+      const st = ui.appearance;
+      if (!st.values || st.values.device === this.value) return;
+      const label = tr("首选设备", "Preferred device");
+      requestSetting("device", this.value, { labelZh: label, labelEn: label });
+    });
+
+    bindRadioGroup($("languageGroup"), function (btn) {
+      const st = ui.appearance;
+      if (!st.values || st.values.language === btn.dataset.language) return;
+      const native = btn.dataset.language === "en-US" ? "English" : "简体中文";
+      requestSetting("language", btn.dataset.language, { action: { kind: "language", langLabel: native } });
+    });
+    $("btnGithub").addEventListener("click", async function () {
+      try {
+        const a = api();
+        if (!a || typeof a.open_github !== "function") throw new Error(t("err.unsupported"));
+        const ok = await a.open_github();
+        if (ok === false) throw new Error(tr("无法打开默认浏览器，请手动访问项目主页。", "Couldn't open your browser. Please visit the project page manually."));
+        setAsStatus("saved", tr("已在浏览器中打开 GitHub 项目主页", "Opening the GitHub project page in your browser"));
+      } catch (err) {
+        const msg = settingsErrorText(err);
+        setAsStatus("error", msg, msg);
+      }
+    });
 
     $$("[data-range]").forEach(function (btn) {
       btn.addEventListener("click", function () {
@@ -1092,7 +1418,10 @@
     const a = api();
     if (!a) return;
     ui.booted = true;
+    I18N.setLang("zh-CN");
+    I18N.apply(document);
     bindOnce();
+    await initTheme();
     await poll();
     window.setInterval(poll, 1500);
   }

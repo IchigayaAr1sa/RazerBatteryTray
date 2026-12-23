@@ -36,6 +36,8 @@ FILES = (
     "web_panel.py",                  # 设备面板 WebView2 宿主（2.0.0 起）
     "settings_window.py",            # 外观设置窗口（1.7.8 起）
     "icon_styles.py",                # 六种图标样式的画法（1.7.8 起）
+    "theme_palette.py",              # 主题强调色 / 偏低与告急状态色板（2.0.2 起）
+    "tray_i18n.py",                  # 托盘菜单、通知的中英文词条（2.0.2 起）
     "whats_new.py",                  # 升级后「本次更新」卡片（1.7.9 起）
     "updater.py",                    # 自动更新客户端（验签 + 下载，1.7 起）
     "selfupdate.py",                 # 自替换安装（下载完自动换 exe 并重启，1.7.1 起）

@@ -4,9 +4,12 @@
 思路参考 OmniHID（MIT）：在任务栏最左侧画一个置顶、不抢焦点的小胶囊，
 电量数字按状态着色；鼠标移上去显示详情浮窗，左键打开设备面板。
 
-外观分三档：`signature` 曜石仪表（默认，强调色实时跟随托盘的 icon_accent）、
-`auto` 跟随电量图标（直接复用 rt.make_icon 当前选中的 icon_style / icon_accent /
-icon_hide_bg）、`ring` 经典细圆环（固定状态色板）。
+外观分三档：`signature` 曜石仪表（默认，充足档强调色实时跟随托盘的 icon_accent，
+偏低 20–49% / 告急 <20% 分别取托盘 ICON_OPTIONS 里经 theme_palette 解析的
+status_low / status_critical，默认鸢尾紫 / 玫红）、`auto` 跟随电量图标（直接复用
+rt.make_icon 当前选中的 icon_style / icon_accent / icon_hide_bg）、`ring` 经典细圆环
+（固定状态色板，不受主题色影响）。悬停卡片的缺省标题与状态文案跟随托盘
+ICON_OPTIONS['language']（zh-CN 默认中文不变，en-US 用英文）。
 
 实现要点：
   * 用 Tk 无边框窗口 + `-transparentcolor` 做「异形窗口」，胶囊圆角由
@@ -78,9 +81,15 @@ LEVEL_COLORS = (
 )
 CHARGING_COLOR = (86, 204, 242)   # 充电：天蓝（细圆环经典样式沿用）
 
-# 曜石仪表的信号色板：与 WebView 的 tone 语义一致（>=50 充足 / >=20 偏低 / 其余告急），
-# 充足档取托盘强调色；充电单独用冰蓝 + 闪电，不依赖电量档位。
+# 曜石仪表的信号色板：与 WebView 的 tone 语义一致（>=50 充足 / 20–49 偏低 / <20 告急）。
+# 充足档取托盘强调色；偏低/告急取 host ICON_OPTIONS 里由 theme_palette 解析好的
+# status_low / status_critical 十六进制值（默认鸢尾紫 #8f9bff / 玫红 #ff5c9e）；
+# 充电单独用冰蓝 + 闪电，不依赖电量档位。经典细圆环仍用上面的 LEVEL_COLORS，不变。
 _WHITE = (255, 255, 255)
+_STATUS_LOW_FALLBACK = "#8f9bff"
+_STATUS_CRITICAL_FALLBACK = "#ff5c9e"
+_STATUS_DEFAULT_CACHE = {}
+_STATUS_TONE_CACHE = {}
 _ACCENT_SEEDS = {
     "mint": (166, 245, 191),
     "blue": (123, 201, 211),
@@ -108,14 +117,6 @@ _ACCENT_TONES = {name: _accent_tone(seed) for name, seed in _ACCENT_SEEDS.items(
 _TONE_DIM = {
     "signal": (137, 154, 171), "bright": (202, 214, 226), "deep": (92, 106, 122),
     "ink": (189, 200, 212), "glow": (122, 148, 174),
-}
-_TONE_AMBER = {
-    "signal": (255, 194, 71), "bright": (255, 230, 166), "deep": (232, 150, 34),
-    "ink": (255, 233, 196), "glow": (242, 179, 61),
-}
-_TONE_RED = {
-    "signal": (255, 107, 97), "bright": (255, 183, 174), "deep": (226, 77, 68),
-    "ink": (255, 225, 220), "glow": (240, 87, 74),
 }
 _TONE_CHARGE = {
     "signal": (104, 220, 255), "bright": (205, 244, 255), "deep": (46, 166, 236),
@@ -230,6 +231,62 @@ def _vgrad(size, stops):
     return strip.resize((w, h), Image.Resampling.BILINEAR)
 
 
+def _status_default_hexes():
+    """theme_palette 的默认偏低/告急 hex；模块不可用时退回同值常量（离屏/精简环境）。"""
+    if not _STATUS_DEFAULT_CACHE:
+        low, critical = _STATUS_LOW_FALLBACK, _STATUS_CRITICAL_FALLBACK
+        try:
+            import theme_palette
+            low = theme_palette.LOW_COLORS[theme_palette.DEFAULT_LOW]["hex"]
+            critical = theme_palette.CRITICAL_COLORS[theme_palette.DEFAULT_CRITICAL]["hex"]
+        except Exception:
+            pass
+        _STATUS_DEFAULT_CACHE["low"] = low
+        _STATUS_DEFAULT_CACHE["critical"] = critical
+    return _STATUS_DEFAULT_CACHE["low"], _STATUS_DEFAULT_CACHE["critical"]
+
+
+def _status_rgb(value, fallback_hex):
+    """把 host 里的状态色（#rrggbb / rrggbb / 三元组）安全转成 RGB；坏值退回默认 hex。"""
+    if isinstance(value, (tuple, list)) and len(value) >= 3:
+        try:
+            rgb = tuple(max(0, min(255, int(round(float(value[i]))))) for i in range(3))
+            return rgb
+        except Exception:
+            pass
+    try:
+        s = str(value or "").strip().lstrip("#")
+        if len(s) == 3:
+            s = "".join(ch * 2 for ch in s)
+        if len(s) == 6:
+            return tuple(int(s[i:i + 2], 16) for i in (0, 2, 4))
+    except Exception:
+        pass
+    try:
+        s = str(fallback_hex).strip().lstrip("#")
+        return tuple(int(s[i:i + 2], 16) for i in (0, 2, 4))
+    except Exception:
+        return (137, 154, 171)
+
+
+def _status_tone(value, fallback_hex):
+    """由配置的状态 hex 派生整套仪表色：signal/bright/deep/glow/ink，按 RGB 缓存。"""
+    signal = _status_rgb(value, fallback_hex)
+    cached = _STATUS_TONE_CACHE.get(signal)
+    if cached is not None:
+        return cached
+    deep = _mix_rgb(signal, (18, 22, 34), 0.42)
+    tone = {
+        "signal": signal,
+        "bright": _mix_rgb(signal, _WHITE, 0.52),
+        "deep": deep,
+        "glow": _mix_rgb(signal, deep, 0.18),
+        "ink": _mix_rgb((250, 250, 252), signal, 0.10),
+    }
+    _STATUS_TONE_CACHE[signal] = tone
+    return tone
+
+
 def _widget_tone(level, charging, accent):
     if level is None:
         return _TONE_DIM
@@ -237,9 +294,11 @@ def _widget_tone(level, charging, accent):
         return _TONE_CHARGE
     if level >= 50:
         return _ACCENT_TONES.get(str(accent or "mint").lower(), _ACCENT_TONES["mint"])
+    default_low, default_critical = _status_default_hexes()
+    options = _tray_options()
     if level >= 20:
-        return _TONE_AMBER
-    return _TONE_RED
+        return _status_tone(options.get("status_low"), default_low)
+    return _status_tone(options.get("status_critical"), default_critical)
 
 
 # ---------------------------------------------------------------------------
@@ -481,34 +540,53 @@ def _host_module():
     return _rt
 
 
-def _tray_style() -> str:
-    """托盘当前用的图标样式（透明底那套）。取不到就当 tile。"""
-    try:
-        return str(_host_module().ICON_OPTIONS.get("style") or "tile")
-    except Exception:
-        return "tile"
+_HOST_MODULE_IMPL = _host_module
 
 
-def _tray_accent() -> str:
-    """托盘当前强调色名（mint/blue/purple/orange/pink），给曜石仪表与悬停卡片用；取不到当 mint。"""
-    try:
-        return str(_host_module().ICON_OPTIONS.get("accent") or "mint").lower()
-    except Exception:
-        return "mint"
+def _tray_options() -> dict:
+    """无副作用读取当前托盘选项：只认已载入模块，或测试显式替换过的 `_host_module`。
 
-
-def _peek_tray_accent() -> str:
-    """只读已载入的托盘选项（render_tooltip 未显式传 accent 时的无导入回退）。"""
+    `_host_module()` 的原始实现找不到宿主时会 `import razer_tray`（会执行整个入口脚本）。
+    纯渲染/离屏测试不应被一次取色触发这种导入，所以这里先从 sys.modules 找；若
+    调用方 monkeypatch 了 `_host_module`（提供假 ICON_OPTIONS），则直接问它。都没有就返回 {}，
+    由调用方退回 mint / theme_palette 默认状态色。
+    """
     import sys
     for modname in ("__main__", "razer_tray"):
         mod = sys.modules.get(modname)
         opts = getattr(mod, "ICON_OPTIONS", None)
         if isinstance(opts, dict):
-            try:
-                return str(opts.get("accent") or "mint").lower()
-            except Exception:
-                return "mint"
-    return "mint"
+            return opts
+    if _host_module is not _HOST_MODULE_IMPL:
+        try:
+            opts = getattr(_host_module(), "ICON_OPTIONS", None)
+            if isinstance(opts, dict):
+                return opts
+        except Exception:
+            pass
+    return {}
+
+
+def _tray_style() -> str:
+    """托盘当前用的图标样式（透明底那套）。取不到就当 tile。"""
+    try:
+        return str(_tray_options().get("style") or "tile")
+    except Exception:
+        return "tile"
+
+
+def _peek_tray_accent() -> str:
+    """只读已载入的托盘强调色；未载入宿主时不触发导入，回退 mint。"""
+    try:
+        value = _tray_options().get("accent")
+        return str(value or "mint").strip().lower() or "mint"
+    except Exception:
+        return "mint"
+
+
+def _tray_accent() -> str:
+    """托盘当前强调色名（mint/blue/purple/orange/pink），给曜石仪表与悬停卡片用；取不到当 mint。"""
+    return _peek_tray_accent()
 
 
 def _tooltip_accent(style=None) -> str:
@@ -516,6 +594,21 @@ def _tooltip_accent(style=None) -> str:
     if style == "ring":
         return "mint"
     return _tray_accent()
+
+
+_TOOLTIP_COPY = {
+    "zh-CN": {"title": "鼠标", "charging": "充电中", "discharging": "放电中", "waiting": "等待读数"},
+    "en-US": {"title": "Mouse", "charging": "Charging", "discharging": "Discharging", "waiting": "Waiting for reading"},
+}
+
+
+def _tooltip_copy() -> dict:
+    """悬停卡片内部文案：只读当前托盘 language；缺失/未知值退回 zh-CN（中文输出保持原样）。"""
+    try:
+        lang = str(_tray_options().get("language") or "zh-CN").strip().lower().replace("_", "-")
+    except Exception:
+        lang = "zh-cn"
+    return _TOOLTIP_COPY["en-US" if lang in ("en-us", "en") else "zh-CN"]
 
 
 # ---------------------------------------------------------------------------
@@ -678,8 +771,10 @@ def render_capsule(level, charging, scale, hover=False, show_icon=True, width=No
 
     * `signature`（默认）：曜石仪表——石墨胶囊里一枚随电量注满的电池（充电时换成闪电），
       大号近白读数配小一号的强调色百分号。充足档（>=50%）取 `_tray_accent()` 当前选中的
-      强调色，所以切换薄荷/浅蓝/藕紫/杏橙/蜜桃会立刻给仪表换色；偏低走琥珀、告急走珊瑚红，
-      充电用冰蓝闪电，未知道用中性灰。
+      强调色，所以切换薄荷/浅蓝/藕紫/杏橙/蜜桃会立刻给仪表换色；偏低（20–49%）取
+      ICON_OPTIONS['status_low']、告急（<20%）取 ICON_OPTIONS['status_critical']
+      （theme_palette 的默认鸢尾紫/玫红或用户所选替代色，亮/深/辉光/墨色都由该 hex 派生），
+      充电用冰蓝闪电，未知用中性灰。
     * `auto`：跟随电量图标——与 2.0.0 相同，直接调用 `rt.make_icon(...)` 把托盘当前选中的
       icon_style 图标画进胶囊（图标自带数字），icon_accent / icon_hide_bg 全部由托盘设置决定；
       透明底与曜石不透明底两种图标都原样复用。任何非 ring/signature 的旧值都别名到此。
@@ -807,14 +902,20 @@ def render_tooltip(name, level, charging, estimate_text, when_text, scale, bg=No
 
     `accent` 指定充足档的状态色名；不传时只读已载入托盘的 icon_accent（不会触发导入）。
     TaskbarWidget 会显式传入：signature / auto 与当前托盘强调色同步，ring 用固定 mint。
+    偏低 / 告急档不在这里传色，而是由 `_widget_tone` 读取状态色板（与胶囊同一套）。
+
+    内部回退文案跟随托盘 ICON_OPTIONS['language']：zh-CN 默认「鼠标 / 充电中 / 放电中 /
+    等待读数」，en-US 为「Mouse / Charging / Discharging / Waiting for reading」。设备名、
+    预计与 when_text 由调用方传入，这里只负责缺省标题与状态；宽度仍按实际文字测量，版式不变。
     """
     bg = KEY_RGB if bg is None else bg
     accent = accent or _peek_tray_accent()
     tone = _widget_tone(level, charging, accent)
     sig, ink, glow = tone["signal"], tone["ink"], tone["glow"]
-    title_text = (name or "鼠标")[:26]
+    copy = _tooltip_copy()
+    title_text = (name or copy["title"])[:26]
     digits = "--" if level is None else str(int(level))
-    status = "充电中" if charging else ("放电中" if level is not None else "等待读数")
+    status = copy["charging"] if charging else (copy["discharging"] if level is not None else copy["waiting"])
     estimate_text = estimate_text or ""
     when_text = when_text or ""
 

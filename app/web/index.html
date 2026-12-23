@@ -8,17 +8,17 @@
 <link rel="stylesheet" href="appearance.css">
 </head>
 <body>
-<main class="window loading" id="app" aria-label="RazerBatteryTray 设备面板">
+<main class="window loading" id="app" aria-label="RazerBatteryTray 设备面板" data-i18n-aria-label="app.aria">
 
   <header class="titlebar" id="titlebar">
     <div class="tb-id">
       <img src="app_icon.png" alt="" draggable="false">
-      <span>设备面板</span>
+      <span data-i18n="tb.panel">设备面板</span>
     </div>
     <div class="tb-controls">
-      <button class="tb-btn" id="btnMin" type="button" aria-label="最小化" title="最小化"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.05"><path d="M3 8h10"/></svg></button>
-      <button class="tb-btn" id="btnMax" type="button" aria-label="最大化" title="最大化"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.05"><rect x="3.6" y="3.6" width="8.8" height="8.8" rx=".6"/></svg></button>
-      <button class="tb-btn close" id="btnClose" type="button" aria-label="关闭" title="关闭"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.05"><path d="M3.4 3.4l9.2 9.2M12.6 3.4l-9.2 9.2"/></svg></button>
+      <button class="tb-btn" id="btnMin" type="button" aria-label="最小化" title="最小化" data-i18n-aria-label="win.minimize" data-i18n-title="win.minimize"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.05"><path d="M3 8h10"/></svg></button>
+      <button class="tb-btn" id="btnMax" type="button" aria-label="最大化" title="最大化" data-i18n-aria-label="win.maximize" data-i18n-title="win.maximize"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.05"><rect x="3.6" y="3.6" width="8.8" height="8.8" rx=".6"/></svg></button>
+      <button class="tb-btn close" id="btnClose" type="button" aria-label="关闭" title="关闭" data-i18n-aria-label="win.close" data-i18n-title="win.close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.05"><path d="M3.4 3.4l9.2 9.2M12.6 3.4l-9.2 9.2"/></svg></button>
     </div>
   </header>
 
@@ -29,26 +29,31 @@
         <div class="title-line">
           <h1 id="deviceName">Razer 鼠标</h1>
           <span class="conn" id="connPill" data-tone="idle"><i class="dot"></i><span id="connLabel">正在连接</span></span>
+          <span class="severity-badge" id="severityBadge" data-severity="low" hidden>
+            <svg class="sev-icon sev-low" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 4.4 8 9.2l4.8-4.8"/><path d="M3.2 8.4 8 13.2l4.8-4.8" opacity=".45"/></svg>
+            <svg class="sev-icon sev-critical" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.1 1.8h5.8l3.3 3.3v5.8l-3.3 3.3H5.1l-3.3-3.3V5.1L5.1 1.8Z"/><path d="M8 4.7v3.8"/><circle cx="8" cy="11.1" r=".8" fill="currentColor" stroke="none"/></svg>
+            <span id="severityLabel">偏低</span>
+          </span>
         </div>
         <p class="subtitle" id="deviceSub">正在读取设备信息…</p>
       </div>
-      <nav class="actions" aria-label="面板操作">
-        <button class="btn" id="btnSettings" type="button" title="打开外观设置" aria-haspopup="dialog" aria-controls="appearanceOverlay" aria-expanded="false">
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"><circle cx="8" cy="8" r="5.6"/><path d="M8 2.4v11.2"/></svg>
-          外观
+      <nav class="actions" aria-label="面板操作" data-i18n-aria-label="actions.aria">
+        <button class="btn" id="btnSettings" type="button" title="打开设置中心" data-i18n-title="nav.settingsTitle" aria-haspopup="dialog" aria-controls="appearanceOverlay" aria-expanded="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h8.2M17.8 7H20M4 17h2.2M11.8 17H20"/><circle cx="15" cy="7" r="2.6"/><circle cx="9" cy="17" r="2.6"/></svg>
+          <span data-i18n="nav.settings">设置</span>
         </button>
-        <button class="btn" id="btnRefresh" type="button" title="刷新数据（F5）">
+        <button class="btn" id="btnRefresh" type="button" title="刷新数据（F5）" data-i18n-title="nav.refreshTitle">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M13.3 6.4A5.6 5.6 0 1 0 13.6 9.4"/><path d="M13.4 2.9v3.6H9.8"/></svg>
-          刷新
+          <span data-i18n="nav.refresh">刷新</span>
         </button>
-        <button class="btn primary" id="btnSynapse" type="button" title="打开 Razer Synapse 4">
-          打开 Synapse
+        <button class="btn primary" id="btnSynapse" type="button" title="打开 Razer Synapse 4" data-i18n-title="nav.synapseTitle">
+          <span data-i18n="nav.synapse">打开 Synapse</span>
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4.6 11.4 11.4 4.6M6 4.6h5.4V10"/></svg>
         </button>
       </nav>
     </header>
 
-    <section class="hero" id="hero" data-tone="dim" data-charging="false" aria-label="电量概览">
+    <section class="hero" id="hero" data-tone="dim" data-charging="false" data-severity="unknown" aria-label="电量概览" data-i18n-aria-label="hero.aria">
       <div class="gauge" id="gauge" role="img" aria-label="当前电量">
         <svg viewBox="0 0 208 208" aria-hidden="true">
           <defs>
@@ -64,17 +69,17 @@
         </svg>
         <div class="gauge-readout">
           <div class="gauge-number"><span class="gauge-int" id="pctInt">--</span><span class="gauge-unit" id="pctUnit">%</span></div>
-          <div class="gauge-caption" id="gaugeCaption">当前电量</div>
-          <svg class="gauge-bolt" viewBox="0 0 24 24" aria-label="正在充电"><path d="M13.2 2.2 4.9 13.1c-.3.4 0 .9.5.9h5.1l-1.1 7.7c-.1.5.6.8.9.4l8.3-10.9c.3-.4 0-.9-.5-.9h-5.1l1.1-7.6c.1-.5-.6-.8-.9-.5Z"/></svg>
+          <div class="gauge-caption" id="gaugeCaption" data-i18n="hero.caption">当前电量</div>
+          <svg class="gauge-bolt" id="gaugeBolt" viewBox="0 0 24 24" aria-label="正在充电" data-i18n-aria-label="hero.charging"><path d="M13.2 2.2 4.9 13.1c-.3.4 0 .9.5.9h5.1l-1.1 7.7c-.1.5.6.8.9.4l8.3-10.9c.3-.4 0-.9-.5-.9h-5.1l1.1-7.6c.1-.5-.6-.8-.9-.5Z"/></svg>
         </div>
       </div>
 
       <div class="hero-copy">
-        <div class="eyebrow" id="estLabel">预计可用</div>
+        <div class="eyebrow" id="estLabel" data-i18n="est.waiting">预计可用</div>
         <div class="estimate is-muted" id="estimate"><span class="approx" id="estApprox"></span><span class="dur" id="estDur">—</span></div>
         <div class="estimate-hint" id="estHint">&nbsp;</div>
         <div class="live-row">
-          <span class="live" id="liveState" data-tone="dim"><i class="pulse-dot"></i><span id="liveText">等待数据</span></span>
+          <span class="live" id="liveState" data-tone="dim"><i class="pulse-dot" aria-hidden="true"></i><span id="liveText" data-i18n="live.waiting">等待数据</span></span>
           <span class="sep"></span>
           <span class="updated" id="updatedText"></span>
         </div>
@@ -100,27 +105,27 @@
         <section class="card chart-card" aria-labelledby="chartTitle">
           <div class="chart-head">
             <div>
-              <h2 class="card-title" id="chartTitle">电量趋势</h2>
+              <h2 class="card-title" id="chartTitle" data-i18n="chart.title">电量趋势</h2>
               <p class="chart-meta" id="chartMeta"></p>
             </div>
-            <div class="segmented" role="group" aria-label="时间范围">
-              <button type="button" data-range="24h" aria-pressed="true">24 小时</button>
-              <button type="button" data-range="7d" aria-pressed="false">7 天</button>
-              <button type="button" data-range="all" aria-pressed="false">全部</button>
+            <div class="segmented" role="group" aria-label="时间范围" data-i18n-aria-label="chart.rangeAria">
+              <button type="button" data-range="24h" aria-pressed="true" data-i18n="chart.range24">24 小时</button>
+              <button type="button" data-range="7d" aria-pressed="false" data-i18n="chart.range7">7 天</button>
+              <button type="button" data-range="all" aria-pressed="false" data-i18n="chart.rangeAll">全部</button>
             </div>
           </div>
           <div class="chart-wrap" id="chartWrap">
-            <svg id="chartSvg" viewBox="0 0 544 170" role="img" aria-label="电量历史折线图">
+            <svg id="chartSvg" viewBox="0 0 544 170" role="img" aria-label="电量历史折线图" data-i18n-aria-label="chart.aria">
               <defs>
                 <linearGradient id="lineGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stop-color="#2bbd8c"/>
-                  <stop offset="50%" stop-color="#4bdc80"/>
-                  <stop offset="100%" stop-color="#b2ffa0"/>
+                  <stop offset="0%" style="stop-color:var(--chart-a)"/>
+                  <stop offset="50%" style="stop-color:var(--chart-b)"/>
+                  <stop offset="100%" style="stop-color:var(--chart-c)"/>
                 </linearGradient>
                 <linearGradient id="areaGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" stop-color="#4fdc94" stop-opacity=".23"/>
-                  <stop offset="55%" stop-color="#42d488" stop-opacity=".072"/>
-                  <stop offset="100%" stop-color="#42d488" stop-opacity="0"/>
+                  <stop offset="0%" style="stop-color:var(--accent);stop-opacity:.23"/>
+                  <stop offset="55%" style="stop-color:var(--accent);stop-opacity:.072"/>
+                  <stop offset="100%" style="stop-color:var(--accent);stop-opacity:0"/>
                 </linearGradient>
               </defs>
               <g id="gridLayer"></g>
@@ -139,11 +144,11 @@
 
         <section class="card usage-card" aria-labelledby="usageTitle">
           <div class="usage-head">
-            <h2 class="card-title" id="usageTitle">使用时间与耗电</h2>
+            <h2 class="card-title" id="usageTitle" data-i18n="usage.title">使用时间与耗电</h2>
             <span class="week-note" id="weekNote"></span>
-            <div class="segmented" role="group" aria-label="统计方式">
-              <button type="button" data-usage="day" aria-pressed="true">按天</button>
-              <button type="button" data-usage="cycle" aria-pressed="false">按轮</button>
+            <div class="segmented" role="group" aria-label="统计方式" data-i18n-aria-label="usage.groupAria">
+              <button type="button" data-usage="day" aria-pressed="true" data-i18n="usage.day">按天</button>
+              <button type="button" data-usage="cycle" aria-pressed="false" data-i18n="usage.cycle">按轮</button>
             </div>
           </div>
           <div class="usage-body">
@@ -161,15 +166,15 @@
 
         <section class="card dpi-card" aria-labelledby="dpiTitle">
           <div class="dpi-head">
-            <h2 class="card-title" id="dpiTitle">DPI 灵敏度</h2>
+            <h2 class="card-title" id="dpiTitle" data-i18n="dpi.title">DPI 灵敏度</h2>
             <span class="dpi-note" id="dpiNote"></span>
           </div>
           <div class="dpi-track" id="dpiTrack" role="img" aria-label="DPI 档位"></div>
-          <div class="dpi-foot"><span class="dpi-state"><i class="mini-led"></i>Synapse 当前档位</span><span class="dpi-updated" id="dpiUpdated"></span></div>
+          <div class="dpi-foot"><span class="dpi-state"><i class="mini-led"></i><span data-i18n="dpi.current">Synapse 当前档位</span></span><span class="dpi-updated" id="dpiUpdated"></span></div>
         </section>
 
         <section class="card spec-card" aria-labelledby="specTitle">
-          <h2 class="card-title spec-title" id="specTitle">设备规格</h2>
+          <h2 class="card-title spec-title" id="specTitle" data-i18n="specs.title">设备规格</h2>
           <ul class="spec-list" id="specList"></ul>
         </section>
 
@@ -177,7 +182,7 @@
     </div>
 
     <footer class="page-foot">
-      <span id="footSource">数据源 Synapse 日志 · 每 1.5 秒刷新</span>
+      <span id="footSource" data-i18n="foot.source">数据源 Synapse 日志 · 每 1.5 秒刷新</span>
       <span class="r" id="footVer">RazerBatteryTray</span>
     </footer>
 
@@ -190,16 +195,16 @@
           <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.4c.5 4.9 2.7 7.1 7.6 7.6-4.9.5-7.1 2.7-7.6 7.6-.5-4.9-2.7-7.1-7.6-7.6 4.9-.5 7.1-2.7 7.6-7.6Zm6.5 11.3c.25 2.35 1.3 3.4 3.65 3.65-2.35.25-3.4 1.3-3.65 3.65-.25-2.35-1.3-3.4-3.65-3.65 2.35-.25 3.4-1.3 3.65-3.65Z"/></svg>
         </div>
         <div>
-          <h2 id="sheetTitle">本次更新</h2>
-          <p class="sheet-kicker" id="sheetKicker"></p>
+          <h2 id="sheetTitle" data-i18n="whats.title">本次更新</h2>
+          <p class="sheet-kicker" id="sheetKicker" data-i18n="whats.kicker"></p>
         </div>
       </div>
       <div class="sheet-body" id="sheetBody"></div>
-      <div class="sheet-foot"><button class="sheet-ok" id="sheetOk" type="button">知道了</button></div>
+      <div class="sheet-foot"><button class="sheet-ok" id="sheetOk" type="button" data-i18n="whats.ok">知道了</button></div>
     </section>
   </div>
 
-  <!-- 外观设置：主窗口内的原生浮层（与「本次更新」同一套模态分层，内容更丰富） -->
+  <!-- 设置中心：主窗口内的原生浮层。外观 / 通用 / 语言 / 关于 四页共用一套模态、焦点陷阱与保存状态。 -->
   <div class="appearance-backdrop" id="appearanceOverlay" hidden>
     <section class="appearance-sheet" id="appearanceSheet" role="dialog" aria-modal="true" aria-labelledby="appearanceTitle" aria-describedby="appearanceDesc" tabindex="-1">
       <header class="as-head">
@@ -207,19 +212,38 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><path d="M4 7h8.2M17.8 7H20M4 17h2.2M11.8 17H20"/><circle cx="15" cy="7" r="2.6"/><circle cx="9" cy="17" r="2.6"/></svg>
         </div>
         <div class="as-heading">
-          <h2 id="appearanceTitle">外观设置</h2>
-          <p class="as-kicker" id="appearanceDesc">只显示会真正作用于当前电量显示的选项，所见即所得。</p>
+          <h2 id="appearanceTitle" data-i18n="settings.title">设置中心</h2>
+          <p class="as-kicker" id="appearanceDesc" data-i18n="dialog.desc">只显示会真正作用于当前电量显示的选项，所见即所得。</p>
         </div>
-        <span class="as-live"><i aria-hidden="true"></i>作用于 <span id="appearanceTargetText">当前显示位置</span></span>
-        <button class="as-close" id="appearanceClose" type="button" aria-label="关闭外观设置" title="关闭（Esc）">
+        <span class="as-live" id="appearanceTargetChip"><i aria-hidden="true"></i><span id="appearanceTargetPrefix">作用于</span> <span id="appearanceTargetText">当前显示位置</span></span>
+        <button class="as-close" id="appearanceClose" type="button" aria-label="关闭设置中心" title="关闭（Esc）" data-i18n-aria-label="close" data-i18n-title="closeTitle">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" aria-hidden="true"><path d="M3.6 3.6l8.8 8.8M12.4 3.6l-8.8 8.8"/></svg>
         </button>
       </header>
 
+      <nav class="as-tabs" id="settingsTabs" role="tablist" aria-label="设置分类" data-i18n-aria-label="tab.aria">
+        <button class="as-tab" id="tab-appearance" type="button" role="tab" aria-selected="true" aria-controls="page-appearance" tabindex="0" data-page="appearance">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" aria-hidden="true"><path d="M3.4 6h6.2M13.1 6h3.5M3.4 14h1.8M8.7 14h7.9"/><circle cx="11.3" cy="6" r="1.9"/><circle cx="6.9" cy="14" r="1.9"/></svg>
+          <span data-i18n="tab.appearance">外观</span>
+        </button>
+        <button class="as-tab" id="tab-general" type="button" role="tab" aria-selected="false" aria-controls="page-general" tabindex="-1" data-page="general">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.8v2.1M10 15.1v2.1M2.8 10h2.1M15.1 10h2.1M4.9 4.9l1.5 1.5M13.6 13.6l1.5 1.5M15.1 4.9l-1.5 1.5M6.4 13.6l-1.5 1.5"/><circle cx="10" cy="10" r="3.1"/></svg>
+          <span data-i18n="tab.general">通用</span>
+        </button>
+        <button class="as-tab" id="tab-language" type="button" role="tab" aria-selected="false" aria-controls="page-language" tabindex="-1" data-page="language">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7.2"/><path d="M2.9 10h14.2M10 2.8c2 1.9 3 4.3 3 7.2s-1 5.3-3 7.2c-2-1.9-3-4.3-3-7.2s1-5.3 3-7.2Z"/></svg>
+          <span data-i18n="tab.language">语言</span>
+        </button>
+        <button class="as-tab" id="tab-about" type="button" role="tab" aria-selected="false" aria-controls="page-about" tabindex="-1" data-page="about">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7.2"/><path d="M10 9.1v4.6"/><circle cx="10" cy="6.3" r=".85" fill="currentColor" stroke="none"/></svg>
+          <span data-i18n="tab.about">关于</span>
+        </button>
+      </nav>
+
       <div class="as-body" id="appearanceBody">
         <div class="as-state" id="appearanceLoading" role="status">
           <span class="as-spinner" aria-hidden="true"></span>
-          <span>正在读取当前外观…</span>
+          <span data-i18n="loading.settings">正在读取当前设置…</span>
         </div>
 
         <div class="as-error" id="appearanceError" role="alert" hidden>
@@ -227,76 +251,215 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.6 21.2 19a1.3 1.3 0 0 1-1.1 2H3.9a1.3 1.3 0 0 1-1.1-2L12 3.6Z"/><path d="M12 9.4v4.7"/><circle cx="12" cy="17.2" r=".9" fill="currentColor" stroke="none"/></svg>
           </span>
           <div class="as-error-copy">
-            <strong>无法载入外观设置</strong>
+            <strong data-i18n="loading.failed">无法载入设置</strong>
             <p id="appearanceErrorText"></p>
           </div>
-          <button class="as-retry" id="appearanceRetry" type="button">重试</button>
+          <button class="as-retry" id="appearanceRetry" type="button" data-i18n="retry">重试</button>
         </div>
 
         <div class="as-content" id="appearanceContent" hidden>
 
-          <!-- 01 · 任务栏电量样式：只在任务栏小组件可见时出现，始终排第一。 -->
-          <section class="as-section as-widget-section" id="widgetStyleSection" aria-labelledby="widgetStyleLabel">
-            <div class="as-section-head">
-              <h3 id="widgetStyleHeading"><span class="as-step" aria-hidden="true">01</span><span id="widgetStyleLabel">任务栏电量样式</span></h3>
-              <span class="as-hint" id="widgetStyleHint">先选样式，下方只显示会作用于它的选项</span>
-            </div>
-            <div class="widget-grid" id="widgetStyleGroup" role="radiogroup" aria-labelledby="widgetStyleLabel"></div>
-            <div class="scope-note" id="widgetScopeNote" data-scope="accent" role="note" aria-live="polite">
-              <span class="scope-icon" id="widgetScopeIcon" aria-hidden="true"></span>
-              <span class="scope-copy"><strong class="scope-title" id="widgetScopeTitle"></strong><span class="scope-text" id="widgetScopeText"></span></span>
-            </div>
-          </section>
+          <!-- ───────────── 外观 ───────────── -->
+          <section class="as-page" id="page-appearance" role="tabpanel" aria-labelledby="tab-appearance">
 
-          <!-- 以下三段按当前可见目标的能力显示 / 隐藏，并由 JS 重排编号。 -->
-          <section class="as-section" id="styleSection" aria-labelledby="asStyleTitle">
-            <div class="as-section-head">
-              <h3 id="asStyleTitle"><span class="as-step" aria-hidden="true">02</span><span id="asStyleTitleText">电量图标样式</span></h3>
-              <span class="as-hint" id="asStyleHint">所选造型会直接显示在任务栏小组件上</span>
-            </div>
-            <div class="style-grid" id="styleGrid" role="radiogroup" aria-labelledby="asStyleTitle"></div>
-          </section>
-
-          <section class="as-section" id="accentSection" aria-labelledby="asAccentTitle">
-            <div class="as-section-head">
-              <h3 id="asAccentTitle"><span class="as-step" aria-hidden="true">03</span><span id="asAccentTitleText">强调色</span></h3>
-              <span class="as-hint" id="asAccentHint">任务栏胶囊会跟随这里选中的强调色</span>
-            </div>
-            <div class="accent-grid" id="accentGrid" role="radiogroup" aria-labelledby="asAccentTitle"></div>
-          </section>
-
-          <section class="as-section" id="optionsSection" aria-labelledby="asOptionsTitle">
-            <div class="as-section-head">
-              <h3 id="asOptionsTitle"><span class="as-step" aria-hidden="true">04</span><span id="asOptionsTitleText">底色与位置</span></h3>
-              <span class="as-hint" id="asOptionsHint">这里的更改会立即生效</span>
-            </div>
-            <div class="pref-panel" id="appearanceOptionsPanel">
-
-              <div class="pref-row" id="surfaceRow">
-                <button class="pref-switch-row" id="toggleHideBg" type="button" role="switch" aria-checked="true" aria-labelledby="hideBgLabel" aria-describedby="hideBgDesc">
-                  <span class="pref-icon" aria-hidden="true">
-                    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><rect x="2.8" y="2.8" width="9.4" height="9.4" rx="2.5" stroke-dasharray="2.15 2.3"/><rect x="7.8" y="7.8" width="9.4" height="9.4" rx="2.5" fill="currentColor" fill-opacity=".18"/></svg>
-                  </span>
-                  <span class="pref-copy">
-                    <span class="pref-title" id="hideBgLabel">透明底</span>
-                    <span class="pref-desc" id="hideBgDesc">只绘制形状和数字，不画深色底板</span>
-                  </span>
-                  <span class="switch" aria-hidden="true"><span class="switch-thumb"></span></span>
-                </button>
+            <section class="as-section as-widget-section" id="widgetStyleSection" aria-labelledby="widgetStyleLabel">
+              <div class="as-section-head">
+                <h3 id="widgetStyleHeading"><span class="as-step" aria-hidden="true">01</span><span id="widgetStyleLabel">任务栏电量样式</span></h3>
+                <span class="as-hint" id="widgetStyleHint">先选样式，下方只显示会作用于它的选项</span>
               </div>
+              <div class="widget-grid" id="widgetStyleGroup" role="radiogroup" aria-labelledby="widgetStyleLabel"></div>
+              <div class="scope-note" id="widgetScopeNote" data-scope="accent" role="note" aria-live="polite">
+                <span class="scope-icon" id="widgetScopeIcon" aria-hidden="true"></span>
+                <span class="scope-copy"><strong class="scope-title" id="widgetScopeTitle"></strong><span class="scope-text" id="widgetScopeText"></span></span>
+              </div>
+            </section>
 
-              <div class="pref-row" id="locationRow">
-                <span class="pref-icon" aria-hidden="true">
-                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><rect x="2.4" y="3.3" width="15.2" height="13.4" rx="3"/><path d="M2.8 12.7h14.4"/><path d="M11.4 15.1h3.1" stroke-width="1.8"/></svg>
-                </span>
-                <div class="pref-copy">
-                  <span class="pref-title" id="locationLabel">显示位置</span>
-                  <span class="pref-desc" id="locationNote" aria-live="polite">两者选其一：小组件会把托盘图标收起来</span>
+            <section class="as-section" id="styleSection" aria-labelledby="asStyleTitle">
+              <div class="as-section-head">
+                <h3 id="asStyleTitle"><span class="as-step" aria-hidden="true">02</span><span id="asStyleTitleText">电量图标样式</span></h3>
+                <span class="as-hint" id="asStyleHint">所选造型会直接显示在任务栏小组件上</span>
+              </div>
+              <div class="style-grid" id="styleGrid" role="radiogroup" aria-labelledby="asStyleTitle"></div>
+            </section>
+
+            <section class="as-section" id="accentSection" aria-labelledby="asAccentTitle">
+              <div class="as-section-head">
+                <h3 id="asAccentTitle"><span class="as-step" aria-hidden="true">03</span><span id="asAccentTitleText">主题强调色</span></h3>
+                <span class="as-hint" id="asAccentHint">同时为主界面和支持强调色的图标换装</span>
+              </div>
+              <div class="accent-grid" id="accentGrid" role="radiogroup" aria-labelledby="asAccentTitle"></div>
+            </section>
+
+            <section class="as-section" id="statusSection" aria-labelledby="asStatusTitle">
+              <div class="as-section-head">
+                <h3 id="asStatusTitle"><span class="as-step" aria-hidden="true">04</span><span id="asStatusTitleText" data-i18n="status.section">电量状态色</span></h3>
+                <span class="as-hint" id="asStatusHint" data-i18n="status.hint">偏低与告急各有专属色板；只改显示，不改电量阈值</span>
+              </div>
+              <div class="status-groups">
+                <div class="status-group-card" data-group="low">
+                  <div class="status-group-head"><span class="status-group-title" data-i18n="status.lowTitle">偏低电量</span><span class="status-range">20–49%</span></div>
+                  <div class="status-color-grid" id="lowColorGrid" role="radiogroup" aria-labelledby="lowColorLabel"></div>
+                  <span class="sr-only" id="lowColorLabel" data-i18n="status.lowAria">偏低电量配色</span>
                 </div>
-                <div class="choice-group location-group" id="locationGroup" role="radiogroup" aria-labelledby="locationLabel"></div>
+                <div class="status-group-card" data-group="critical">
+                  <div class="status-group-head"><span class="status-group-title" data-i18n="status.criticalTitle">告急电量</span><span class="status-range">&lt;20%</span></div>
+                  <div class="status-color-grid" id="criticalColorGrid" role="radiogroup" aria-labelledby="criticalColorLabel"></div>
+                  <span class="sr-only" id="criticalColorLabel" data-i18n="status.criticalAria">告急电量配色</span>
+                </div>
               </div>
+              <div class="status-preview" id="statusPreview" role="img" aria-label="电量状态配色预览" data-i18n-aria-label="status.previewAria">
+                <span class="status-pill" data-kind="normal">
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6.1"/><path d="m5.2 8.2 1.9 1.9 3.7-4"/></svg>
+                  <strong>60%</strong><span data-i18n="status.normal">正常</span>
+                </span>
+                <span class="status-pill" data-kind="low">
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.9 14.4 13H1.6L8 1.9Z"/><path d="M8 6.1v3.1"/><circle cx="8" cy="11" r=".75" fill="currentColor" stroke="none"/></svg>
+                  <strong>35%</strong><span data-i18n="status.low">偏低</span>
+                </span>
+                <span class="status-pill" data-kind="critical">
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.1 1.7h5.8l3.4 3.4v5.8l-3.4 3.4H5.1l-3.4-3.4V5.1l3.4-3.4Z"/><path d="M8 4.6v3.8"/><circle cx="8" cy="11" r=".8" fill="currentColor" stroke="none"/></svg>
+                  <strong>12%</strong><span data-i18n="status.critical">告急</span>
+                </span>
+                <span class="status-pill" data-kind="charging">
+                  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.2 2.2 4.9 13.1c-.3.4 0 .9.5.9h5.1l-1.1 7.7c-.1.5.6.8.9.4l8.3-10.9c.3-.4 0-.9-.5-.9h-5.1l1.1-7.6c.1-.5-.6-.8-.9-.5Z"/></svg>
+                  <span data-i18n="status.charging">充电中</span>
+                </span>
+              </div>
+            </section>
 
+            <section class="as-section" id="optionsSection" aria-labelledby="asOptionsTitle">
+              <div class="as-section-head">
+                <h3 id="asOptionsTitle"><span class="as-step" aria-hidden="true">05</span><span id="asOptionsTitleText">底色与位置</span></h3>
+                <span class="as-hint" id="asOptionsHint">这里的更改会立即生效</span>
+              </div>
+              <div class="pref-panel" id="appearanceOptionsPanel">
+                <div class="pref-row" id="surfaceRow">
+                  <button class="pref-switch-row" id="toggleHideBg" type="button" role="switch" aria-checked="true" aria-labelledby="hideBgLabel" aria-describedby="hideBgDesc">
+                    <span class="pref-icon" aria-hidden="true">
+                      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><rect x="2.8" y="2.8" width="9.4" height="9.4" rx="2.5" stroke-dasharray="2.15 2.3"/><rect x="7.8" y="7.8" width="9.4" height="9.4" rx="2.5" fill="currentColor" fill-opacity=".18"/></svg>
+                    </span>
+                    <span class="pref-copy">
+                      <span class="pref-title" id="hideBgLabel">透明底</span>
+                      <span class="pref-desc" id="hideBgDesc">只绘制形状和数字，不画深色底板</span>
+                    </span>
+                    <span class="switch" aria-hidden="true"><span class="switch-thumb"></span></span>
+                  </button>
+                </div>
+                <div class="pref-row" id="locationRow">
+                  <span class="pref-icon" aria-hidden="true">
+                    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><rect x="2.4" y="3.3" width="15.2" height="13.4" rx="3"/><path d="M2.8 12.7h14.4"/><path d="M11.4 15.1h3.1" stroke-width="1.8"/></svg>
+                  </span>
+                  <div class="pref-copy">
+                    <span class="pref-title" id="locationLabel">显示位置</span>
+                    <span class="pref-desc" id="locationNote" aria-live="polite">两者选其一：小组件会把托盘图标收起来</span>
+                  </div>
+                  <div class="choice-group location-group" id="locationGroup" role="radiogroup" aria-labelledby="locationLabel"></div>
+                </div>
+              </div>
+            </section>
+          </section>
+
+          <!-- ───────────── 通用 ───────────── -->
+          <section class="as-page" id="page-general" role="tabpanel" aria-labelledby="tab-general" hidden>
+            <div class="gen-group">
+              <div class="gen-group-head"><span class="as-step">01</span><h3 data-i18n="gen.startup">启动与更新</h3></div>
+              <div class="pref-panel gen-panel">
+                <div class="pref-row"><button class="pref-switch-row gen-toggle" id="toggleAutostart" type="button" role="switch" aria-checked="false" aria-labelledby="autostartLabel" aria-describedby="autostartDesc">
+                  <span class="pref-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2.5v7"/><path d="M5.7 5.1a7 7 0 1 0 8.6 0"/></svg></span>
+                  <span class="pref-copy"><span class="pref-title" id="autostartLabel" data-i18n="gen.autostart">开机自动启动</span><span class="pref-desc" id="autostartDesc" data-i18n="gen.autostartDesc">登录 Windows 后在后台静默启动，不弹出窗口</span></span>
+                  <span class="switch" aria-hidden="true"><span class="switch-thumb"></span></span></button></div>
+                <div class="pref-row"><button class="pref-switch-row gen-toggle" id="toggleAutoUpdate" type="button" role="switch" aria-checked="true" data-setting="auto_update" aria-labelledby="autoUpdateLabel" aria-describedby="autoUpdateDesc">
+                  <span class="pref-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M16.2 7.2A6.8 6.8 0 0 0 4 6.1L2.6 7.8M3.8 12.8A6.8 6.8 0 0 0 16 13.9l1.4-1.7"/><path d="M2.6 4.1v3.7h3.7M17.4 15.9v-3.7h-3.7"/></svg></span>
+                  <span class="pref-copy"><span class="pref-title" id="autoUpdateLabel" data-i18n="gen.autoUpdate">自动检查更新</span><span class="pref-desc" id="autoUpdateDesc" data-i18n="gen.autoUpdateDesc">启动后静默检查新版本，大约每 20 小时最多一次</span></span>
+                  <span class="switch" aria-hidden="true"><span class="switch-thumb"></span></span></button></div>
+                <div class="pref-row"><button class="pref-switch-row gen-toggle" id="toggleAutoApply" type="button" role="switch" aria-checked="true" data-setting="update_auto_apply" aria-labelledby="autoApplyLabel" aria-describedby="autoApplyDesc">
+                  <span class="pref-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2.8v8.1M6.9 8.1 10 11.2l3.1-3.1M3.2 13.1v2.2a1.9 1.9 0 0 0 1.9 1.9h9.8a1.9 1.9 0 0 0 1.9-1.9v-2.2"/></svg></span>
+                  <span class="pref-copy"><span class="pref-title" id="autoApplyLabel" data-i18n="gen.autoApply">自动应用更新</span><span class="pref-desc" id="autoApplyDesc" data-i18n="gen.autoApplyDesc">下载完成后自动替换并重启；关闭后仅下载，由你决定何时安装</span></span>
+                  <span class="switch" aria-hidden="true"><span class="switch-thumb"></span></span></button></div>
+              </div>
             </div>
+            <div class="gen-group">
+              <div class="gen-group-head"><span class="as-step">02</span><h3 data-i18n="gen.noticeGroup">通知与游戏</h3></div>
+              <div class="pref-panel gen-panel">
+                <div class="pref-row"><button class="pref-switch-row gen-toggle" id="toggleNotify" type="button" role="switch" aria-checked="true" data-setting="notify" aria-labelledby="notifyLabel" aria-describedby="notifyDesc">
+                  <span class="pref-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.1a4.7 4.7 0 0 0-4.7 4.7v3l-1.5 2.4h12.4l-1.5-2.4v-3A4.7 4.7 0 0 0 10 3.1Z"/><path d="M8.2 16.1a1.9 1.9 0 0 0 3.6 0"/></svg></span>
+                  <span class="pref-copy"><span class="pref-title" id="notifyLabel" data-i18n="gen.notify">低电量提醒</span><span class="pref-desc" id="notifyDesc" data-i18n="gen.notifyDesc">电量进入告急或偏低区间时发送系统通知</span></span>
+                  <span class="switch" aria-hidden="true"><span class="switch-thumb"></span></span></button></div>
+                <div class="pref-row"><button class="pref-switch-row gen-toggle" id="toggleNotifyFull" type="button" role="switch" aria-checked="true" data-setting="notify_on_full" aria-labelledby="notifyFullLabel" aria-describedby="notifyFullDesc">
+                  <span class="pref-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><rect x="2.7" y="5.6" width="11.6" height="8.8" rx="2.2"/><path d="M14.3 8.4h1.6a1.4 1.4 0 0 1 0 3.2h-1.6"/><path d="m6.2 10 1.6 1.6 3-3.3"/></svg></span>
+                  <span class="pref-copy"><span class="pref-title" id="notifyFullLabel" data-i18n="gen.notifyFull">电量充满提醒</span><span class="pref-desc" id="notifyFullDesc" data-i18n="gen.notifyFullDesc">充满到 100% 时提醒，方便及时拔线</span></span>
+                  <span class="switch" aria-hidden="true"><span class="switch-thumb"></span></span></button></div>
+                <div class="pref-row"><button class="pref-switch-row gen-toggle" id="toggleQuietFullscreen" type="button" role="switch" aria-checked="true" data-setting="quiet_in_fullscreen" aria-labelledby="quietLabel" aria-describedby="quietDesc">
+                  <span class="pref-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><rect x="2.4" y="3.8" width="15.2" height="10.4" rx="2.1"/><path d="M7 17h6M10 14.2V17"/><path d="m4.6 4 10.8 10"/></svg></span>
+                  <span class="pref-copy"><span class="pref-title" id="quietLabel" data-i18n="gen.quiet">全屏或游戏时静音</span><span class="pref-desc" id="quietDesc" data-i18n="gen.quietDesc">独占全屏游戏、勿扰或演示时暂不弹出提醒</span></span>
+                  <span class="switch" aria-hidden="true"><span class="switch-thumb"></span></span></button></div>
+                <div class="pref-row"><button class="pref-switch-row gen-toggle" id="toggleSuppressSynapse" type="button" role="switch" aria-checked="true" data-setting="suppress_synapse_wake" aria-labelledby="synapseLabel" aria-describedby="synapseDesc">
+                  <span class="pref-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 14.6V5.4l6.8 4.6 6.8-4.6v9.2L10 10 3.2 14.6Z"/><path d="M5.3 16.3h9.4" opacity=".55"/></svg></span>
+                  <span class="pref-copy"><span class="pref-title" id="synapseLabel" data-i18n="gen.suppress">休眠唤醒后不自动弹出雷云</span><span class="pref-desc" id="synapseDesc" data-i18n="gen.suppressDesc">设备醒来时若 Synapse 自己弹窗，自动把它收回后台</span></span>
+                  <span class="switch" aria-hidden="true"><span class="switch-thumb"></span></span></button></div>
+              </div>
+            </div>
+            <div class="gen-group">
+              <div class="gen-group-head"><span class="as-step">03</span><h3 data-i18n="gen.deviceGroup">设备</h3></div>
+              <div class="pref-panel gen-panel gen-device-panel">
+                <div class="pref-row gen-device-row">
+                  <span class="pref-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><rect x="5.2" y="2.5" width="9.6" height="15" rx="4.8"/><path d="M10 2.8v6.4"/><path d="M8.2 6.4h3.6"/></svg></span>
+                  <div class="pref-copy"><label class="pref-title" id="deviceLabel" for="deviceSelect" data-i18n="gen.device">首选设备</label><span class="pref-desc" data-i18n="gen.deviceDesc">选择要显示电量的设备；自动会跟随最近正在使用的那一只</span></div>
+                  <div class="select-wrap"><select class="select-input" id="deviceSelect" aria-labelledby="deviceLabel"></select><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2.6 4.4 3.4 3.4 3.4-3.4"/></svg></div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ───────────── 语言 ───────────── -->
+          <section class="as-page" id="page-language" role="tabpanel" aria-labelledby="tab-language" hidden>
+            <div class="lang-intro">
+              <h3 data-i18n="lang.title">界面语言</h3>
+              <p data-i18n="lang.desc">选择后立即切换主面板、设置中心和提示文案；托盘菜单与后续通知也会跟随，无需重启。</p>
+            </div>
+            <div class="lang-grid" id="languageGroup" role="radiogroup" aria-labelledby="langGroupLabel">
+              <span class="sr-only" id="langGroupLabel" data-i18n="lang.title">界面语言</span>
+              <button class="lang-option" id="langZh" type="button" role="radio" aria-checked="true" tabindex="0" data-language="zh-CN">
+                <span class="lang-glyph" aria-hidden="true">中</span>
+                <span class="lang-copy"><span class="lang-name">简体中文</span><span class="lang-sub" data-i18n="lang.zhSub">中文界面 · Chinese (Simplified)</span></span>
+                <span class="lang-check" aria-hidden="true"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m2.4 6.2 2.4 2.4 4.8-5.1"/></svg></span>
+              </button>
+              <button class="lang-option" id="langEn" type="button" role="radio" aria-checked="false" tabindex="-1" data-language="en-US">
+                <span class="lang-glyph lang-glyph-en" aria-hidden="true">EN</span>
+                <span class="lang-copy"><span class="lang-name">English</span><span class="lang-sub" data-i18n="lang.enSub">英文界面 · English (US)</span></span>
+                <span class="lang-check" aria-hidden="true"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m2.4 6.2 2.4 2.4 4.8-5.1"/></svg></span>
+              </button>
+            </div>
+            <div class="lang-note">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7.1"/><path d="M10 9.1v4.4"/><circle cx="10" cy="6.3" r=".85" fill="currentColor" stroke="none"/></svg>
+              <p data-i18n="lang.note">语言偏好会写入本机配置，下次启动继续沿用。电量数值、阈值与估算逻辑不会因语言改变。</p>
+            </div>
+          </section>
+
+          <!-- ───────────── 关于 ───────────── -->
+          <section class="as-page" id="page-about" role="tabpanel" aria-labelledby="tab-about" hidden>
+            <div class="about-hero">
+              <div class="about-emblem" aria-hidden="true"><img src="app_icon.png" alt=""></div>
+              <div class="about-title-block">
+                <div class="about-name-row"><h3 id="aboutName">RazerBatteryTray</h3><span class="about-version">v<span id="aboutVersion">2.0.2</span></span></div>
+                <p class="about-tagline" data-i18n="about.tagline">安静地守在任务栏，告诉你雷蛇鼠标还剩多少电。</p>
+                <div class="about-badges"><span class="about-badge" data-i18n="about.unofficial">非官方 · 业余项目</span><span class="about-badge quiet" data-i18n="about.unaffiliated">与雷蛇公司无关联</span></div>
+              </div>
+            </div>
+            <p class="about-desc" data-i18n="about.desc">RazerBatteryTray 读取本机 Razer Synapse 日志里的电量与充电状态，用托盘图标、任务栏小组件和设备面板呈现；它不修改鼠标设置，也不代替 Synapse。</p>
+            <div class="about-meta">
+              <div class="about-meta-row"><span class="about-key" data-i18n="about.author">作者</span><span class="about-val strong" id="aboutAuthor">IchigayaAr1sa</span></div>
+              <div class="about-meta-row"><span class="about-key" data-i18n="about.license">开源许可</span><span class="about-val"><span id="aboutLicense">MIT</span><span class="about-license-note" data-i18n="about.licenseNote"> · 可自由使用、修改与分发</span></span></div>
+              <div class="about-meta-row"><span class="about-key" data-i18n="about.source">项目主页</span><span class="about-val mono">github.com/IchigayaAr1sa/RazerBatteryTray</span></div>
+            </div>
+            <div class="about-actions">
+              <button class="about-github" id="btnGithub" type="button">
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .7a11.5 11.5 0 0 0-3.64 22.41c.58.11.79-.25.79-.56v-2.2c-3.2.7-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.79 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.7 5.38-5.27 5.67.41.36.78 1.06.78 2.14v3.18c0 .31.21.68.8.56A11.5 11.5 0 0 0 12 .7Z"/></svg>
+                <span data-i18n="about.github">在 GitHub 上查看项目</span>
+                <svg class="about-ext" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.2 10.8 10.8 5.2M5.6 5.2h5.2v5.2"/></svg>
+              </button>
+            </div>
+            <p class="about-footnote" data-i18n="about.note">Razer、Synapse 及相关名称是其各自所有者的商标。本项目与 Razer Inc. 没有隶属、赞助或认可关系。</p>
           </section>
 
         </div>
@@ -308,15 +471,16 @@
           <span class="as-status-text" id="appearanceStatusText">更改会立即应用到当前显示位置</span>
         </div>
         <div class="as-actions">
-          <button class="as-reset" id="appearanceReset" type="button" title="只重置图标、配色与显示位置，不影响通知和更新设置" disabled>恢复默认</button>
-          <span class="as-foot-sep" aria-hidden="true"></span>
-          <button class="as-done" id="appearanceDone" type="button">完成</button>
+          <button class="as-reset" id="appearanceReset" type="button" title="只重置图标、强调色、状态色与显示位置，不影响语言、通知和更新设置" disabled data-i18n-title="reset.tip">恢复默认</button>
+          <span class="as-foot-sep" id="appearanceResetSep" aria-hidden="true"></span>
+          <button class="as-done" id="appearanceDone" type="button" data-i18n="done">完成</button>
         </div>
       </footer>
     </section>
   </div>
 
 </main>
+<script src="i18n.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

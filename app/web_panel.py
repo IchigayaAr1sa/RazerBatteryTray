@@ -24,6 +24,7 @@ import sys
 import threading
 import time
 import traceback
+import webbrowser
 from datetime import datetime, timedelta
 from typing import Optional
 
@@ -41,9 +42,23 @@ INFO_MAX_AGE_S = 3.0
 _POLL_MS = 1500
 
 # ---- 外观设置 -------------------------------------------------------------- #
-# 允许网页改写的配置项。其它键（通知、更新、自启……）一律不碰。
+# 允许网页改写的配置项（白名单）。其它键一律不碰。
+# 外观组：恢复默认只重置这 7 项，语言 / 通用设置 / 设备不受影响。
 APPEARANCE_KEYS = ("icon_style", "icon_accent", "icon_hide_bg",
-                   "taskbar_widget", "widget_icon_style")
+                   "taskbar_widget", "widget_icon_style",
+                   "status_low", "status_critical")
+GENERAL_BOOL_KEYS = ("notify", "notify_on_full", "quiet_in_fullscreen",
+                     "suppress_synapse_wake", "auto_update", "update_auto_apply")
+GENERAL_KEYS = GENERAL_BOOL_KEYS + ("device",)
+SETTINGS_KEYS = APPEARANCE_KEYS + ("language",) + GENERAL_KEYS
+LANGUAGE_OPTIONS = (("zh-CN", "简体中文"), ("en-US", "English"))
+ABOUT_INFO = {
+    "name": "RazerBatteryTray",
+    "author": "IchigayaAr1sa",
+    "github": "https://github.com/IchigayaAr1sa/RazerBatteryTray",
+    "license": "MIT",
+}
+GITHUB_URL = ABOUT_INFO["github"]
 # 小组件样式 / 能力的兜底表。运行时优先读 taskbar_widget.WIDGET_STYLES（状态栏那边
 # 新增的键会自动反映到 get_settings）；2.0.2 起三个内置键的文案与作用范围按发布
 # 契约固定在这里，避免状态栏模块尚未同步旧文案时把“跟随电量图标”写成别的意思。
@@ -95,26 +110,107 @@ def _style_catalog(mod) -> list:
     return out or list(_FALLBACK_STYLES)
 
 
-def _accent_catalog(mod) -> list:
-    table = getattr(mod, "ACCENTS", None) if mod is not None else None
+def _theme_palette_module():
     try:
-        items = list(table.items()) if table else []
+        import theme_palette
+        return theme_palette
     except Exception:
-        items = []
-    if not items:
-        items = list(_FALLBACK_ACCENTS.items())
-    labels = getattr(mod, "ACCENT_LABELS", None) if mod is not None else None
-    if not isinstance(labels, dict):
-        labels = _ACCENT_LABELS
+        return None
+
+
+def _accent_catalog(mod=None) -> list:
+    """主题强调色目录，来自 theme_palette.ACCENTS（图标预览仍由 icon_styles 绘制）。"""
+    tp = _theme_palette_module()
+    table = getattr(tp, "ACCENTS", None) if tp is not None else None
     out = []
-    for key, rgb in items:
-        key = str(key)
+    if isinstance(table, dict):
+        for key, info in table.items():
+            if not isinstance(info, dict):
+                continue
+            out.append({"key": str(key), "label": str(info.get("zh") or key),
+                        "label_en": str(info.get("en") or key),
+                        "hex": str(info.get("hex") or "#44d62c"),
+                        "soft": str(info.get("soft") or info.get("hex") or "#96ef7c")})
+    if out:
+        return out
+    # 兜底：theme_palette 暂不可用时保持旧 UI 能正常读到五个键
+    for key, rgb in _FALLBACK_ACCENTS.items():
+        hex_color = "#%02x%02x%02x" % tuple(rgb)
+        out.append({"key": key, "label": _ACCENT_LABELS.get(key, key), "label_en": key.title(),
+                    "hex": hex_color, "soft": hex_color})
+    return out
+
+
+def _status_catalog(group: str) -> list:
+    """偏低 / 告急状态色目录。group = 'low' | 'critical'。"""
+    tp = _theme_palette_module()
+    table = getattr(tp, "LOW_COLORS" if group == "low" else "CRITICAL_COLORS", None)
+    out = []
+    if isinstance(table, dict):
+        for key, info in table.items():
+            if not isinstance(info, dict):
+                continue
+            out.append({"key": str(key), "label": str(info.get("zh") or key),
+                        "label_en": str(info.get("en") or key),
+                        "hex": str(info.get("hex") or "#8f9bff"), "soft": str(info.get("soft") or ""),
+                        "deep": str(info.get("deep") or "")})
+    return out
+
+
+def _palette_for(cfg: dict) -> dict:
+    tp = _theme_palette_module()
+    if tp is not None:
         try:
-            rgb = tuple(int(c) for c in rgb[:3])
-            hex_color = "#%02x%02x%02x" % rgb
+            return dict(tp.resolved(cfg))
+        except Exception:
+            pass
+    accents = _accent_catalog(None)
+    lows = _status_catalog("low")
+    highs = _status_catalog("critical")
+    accent = next((a for a in accents if a["key"] == cfg.get("icon_accent")), accents[0])
+    low = next((a for a in lows if a["key"] == cfg.get("status_low")), lows[0] if lows else {})
+    high = next((a for a in highs if a["key"] == cfg.get("status_critical")), highs[0] if highs else {})
+    return {"accent_key": accent["key"], "accent_hex": accent["hex"], "accent_soft": accent["soft"],
+            "low_key": low.get("key", "iris"), "low_hex": low.get("hex", "#8f9bff"),
+            "low_soft": low.get("soft", "#c4c9ff"), "low_deep": low.get("deep", "#5965e8"),
+            "critical_key": high.get("key", "magenta"), "critical_hex": high.get("hex", "#ff5c9e"),
+            "critical_soft": high.get("soft", "#ffa6c8"), "critical_deep": high.get("deep", "#d63878")}
+
+
+def _autostart_state() -> bool:
+    """当前是否真的会开机自启：注册表 Run 项或「启动」文件夹入口任一存在。"""
+    try:
+        if rt.autostart_enabled():
+            return True
+    except Exception:
+        pass
+    try:
+        path = getattr(rt, "STARTUP_CMD", "")
+        return bool(path) and os.path.exists(path)
+    except Exception:
+        return False
+
+
+def _devices_payload() -> list:
+    """首选设备下拉：auto + 当前可用日志设备。只给 PID / 名称，绝不外传序列号或文件路径。"""
+    out = [{"key": "auto", "label": "自动选择（最近使用的设备）", "label_en": "Automatic (most recently used)"}]
+    seen = set()
+    try:
+        rows = rt.log_devices()
+    except Exception as exc:  # pragma: no cover - 日志目录暂不可读时仍可用 auto
+        _log("枚举可用设备失败: %r" % (exc,))
+        rows = []
+    for dev in rows or []:
+        try:
+            pid = str(dev.get("pid") or "").strip()
+            if not pid or pid in seen:
+                continue
+            seen.add(pid)
+            zh = str(dev.get("name") or ("雷蛇设备 %s" % pid))
+            en = str(dev.get("name_en") or dev.get("name") or ("Razer device %s" % pid))
+            out.append({"key": pid, "label": zh, "label_en": en})
         except Exception:
             continue
-        out.append((key, str(labels.get(key, key)), hex_color))
     return out
 
 
@@ -189,6 +285,72 @@ def _split_value(text: str) -> tuple:
 
 def _clean_hint(text: str) -> str:
     return (text or "").replace("＋", " + ").replace("  ", " ").strip()
+
+
+def _fmt_span_en(hours: float) -> str:
+    if hours >= 48:
+        return "%.1f days" % (hours / 24.0)
+    return "%.0f h" % hours
+
+
+def _format_remaining_en(est) -> str:
+    """English counterpart of razer_tray.format_remaining (same thresholds/rounding)."""
+    if est is None:
+        return "—"
+    hours = getattr(est, "hours", est)
+    if hours is None:
+        return "—"
+    if hours >= 30 * 24:
+        return "30+ days"
+    if hours >= 72:
+        d = int(hours // 24)
+        h = int(round(hours - d * 24))
+        if h >= 24:
+            d, h = d + 1, 0
+        return ("~%d days %d hours" % (d, h)) if h else ("~%d days" % d)
+    if hours >= 10:
+        return "~%d hours" % int(round(hours))
+    if hours >= 1:
+        h = int(hours)
+        m = int(round((hours - h) * 60))
+        if m >= 60:
+            h, m = h + 1, 0
+        return ("~%d h %d min" % (h, m)) if m else ("~%d h" % h)
+    return "~%d min" % max(1, int(round(hours * 60)))
+
+
+def _source_hint_en(est) -> str:
+    src = getattr(est, "source", "session")
+    if src == "baseline":
+        return "based on the historical average"
+    if src == "recent":
+        return "based on the last 24 hours"
+    if src == "recent_blend":
+        return "based on the last 24 hours + historical average"
+    if src == "blend":
+        return "including the historical average"
+    if est is not None and not getattr(est, "reliable", True):
+        return "small sample"
+    return ""
+
+
+# 2.0.2 English release highlights live here so an English first launch never shows Chinese-only notes.
+WHATS_NEW_EN = {
+    "2.0.2": [
+        ("Settings Center", [
+            "Appearance, General, Language and About now live in one in-app Settings Center.",
+            "The taskbar style picker only shows options that actually affect the visible widget or tray icon.",
+        ]),
+        ("Themes and battery colors", [
+            "Your accent color now recolors the whole panel, gauge, charts and controls.",
+            "Low and critical battery levels use dedicated cool-to-magenta palettes, with text and icon cues as well as color.",
+        ]),
+        ("Bilingual and more", [
+            "Switch between Chinese and English instantly, with no restart.",
+            "Manage startup, notifications, updates and preferred device in General; the About page links to the project on GitHub.",
+        ]),
+    ]
+}
 
 
 class PanelService:
@@ -281,70 +443,95 @@ class PanelService:
 
     # ---- 头部 / 电量 / 预计 ---------------------------------------------- #
     @staticmethod
-    def _device_copy(info: Optional[dict]) -> tuple:
+    def _device_copy(info: Optional[dict], lang: str = "zh-CN") -> tuple:
+        en = lang == "en-US"
         dev = (info or {}).get("data") or {}
         names = dev.get("name") or {}
-        name = names.get("zh-cn") or names.get("en") or "Razer 鼠标"
+        if en:
+            name = names.get("en") or names.get("zh-cn") or "Razer Mouse"
+        else:
+            name = names.get("zh-cn") or names.get("en") or "Razer 鼠标"
         model = (dev.get("productName") or {}).get("en") or ""
         category = (dev.get("category") or "").upper()
         if not info:
-            return name, "正在读取设备信息…"
+            return name, ("Reading device info…" if en else "正在读取设备信息…")
+        label = ""
         if category == "MOUSE":
             src = os.path.basename(info.get("path") or "")
             # 有线充电会话的容器 GUID 固定含 1E0B8ED0，和规格表「连接方式」同一口径。
             if dev.get("useBle"):
-                label = "蓝牙无线鼠标"
+                label = "Bluetooth wireless mouse" if en else "蓝牙无线鼠标"
             elif "1E0B8ED0" in src:
-                label = "有线电竞鼠标"
+                label = "Wired gaming mouse" if en else "有线电竞鼠标"
             else:
-                label = "无线电竞鼠标"
+                label = "Wireless gaming mouse" if en else "无线电竞鼠标"
         elif category == "KEYBOARD":
-            label = "键盘"
+            label = "Keyboard" if en else "键盘"
         else:
             label = category.title() if category else ""
         bits = [b for b in (model, label) if b]
-        return name, " · ".join(bits) or "Razer 设备"
+        return name, " · ".join(bits) or ("Razer device" if en else "Razer 设备")
 
-    def _battery_payload(self, r) -> dict:
+    def _battery_payload(self, r, lang: str = "zh-CN") -> dict:
+        en = lang == "en-US"
         level = None if (r is None or r.off) else int(r.level)
         charging = bool(r is not None and r.charging and not r.off)
         if level is None:
             tone = "dim"
+            severity = "unknown"
         elif level >= 50:
             tone = "green"
+            severity = "normal"
         elif level >= 20:
             tone = "amber"
+            severity = "low"
         else:
             tone = "red"
+            severity = "critical"
 
         if r is None:
-            state, when, state_tone = "等待数据", "Synapse 未运行", "dim"
+            state, when, state_tone = ("Waiting for data", "Synapse is not running", "dim") if en else ("等待数据", "Synapse 未运行", "dim")
         elif r.off:
-            state, when = "设备已关闭 / 未连接", r.when.strftime("最后 %m-%d %H:%M")
+            state = "Device off / disconnected" if en else "设备已关闭 / 未连接"
+            when = ("Last " if en else "最后 ") + r.when.strftime("%m-%d %H:%M")
             state_tone = "amber" if r.stale else "dim"
         else:
-            state = r.describe()
-            when = "数据更新于 " + r.when.strftime("%H:%M:%S")
+            if en:
+                if r.charging:
+                    state = "Charging"
+                elif getattr(r, "plugged", False) and int(r.level) < 100:
+                    state = "Plugged in (not charging)"
+                elif int(r.level) >= 100:
+                    state = "Fully charged (not charging)"
+                else:
+                    state = "Discharging"
+            else:
+                state = r.describe()
+            when = ("Updated " if en else "数据更新于 ") + r.when.strftime("%H:%M:%S")
             state_tone = "green" if charging else tone
             if r.stale:
-                state = "数据过时（%s）" % state
-                when = "最后 " + r.when.strftime("%m-%d %H:%M")
+                state = (("Stale data (%s)" if en else "数据过时（%s）") % state)
+                when = ("Last " if en else "最后 ") + r.when.strftime("%m-%d %H:%M")
                 state_tone = "amber"
 
         if r is None:
-            conn_label, conn_tone = "无数据", "idle"
+            conn_label, conn_tone = ("No data" if en else "无数据"), "idle"
         elif r.off:
-            conn_label, conn_tone = "未连接", "warn"
+            conn_label, conn_tone = ("Disconnected" if en else "未连接"), "warn"
         elif r.stale:
-            conn_label, conn_tone = "数据过时", "warn"
+            conn_label, conn_tone = ("Stale data" if en else "数据过时"), "warn"
         else:
-            conn_label = "充电中" if charging else "已连接"
+            if en:
+                conn_label = "Charging" if charging else "Connected"
+            else:
+                conn_label = "充电中" if charging else "已连接"
             conn_tone = "ok"
 
         return {
             "level": level,
             "charging": charging,
             "tone": tone,
+            "severity": severity,
             "state": state,
             "state_tone": state_tone,
             "when": when,
@@ -352,21 +539,26 @@ class PanelService:
             "conn_tone": conn_tone,
         }
 
-    def _estimate_payload(self, r, history: list) -> dict:
-        label = "预计可用"
+    def _estimate_payload(self, r, history: list, lang: str = "zh-CN") -> dict:
+        en = lang == "en-US"
+        label = "Estimated remaining" if en else "预计可用"
         hint = ""
         muted = False
         main = "—"
         if r is not None and not r.off and r.charging:
-            label = "预计充满"
-            main = "正在充电"
+            label = "Estimated full charge" if en else "预计充满"
+            main = "Charging" if en else "正在充电"
             try:
                 charge = rt.estimate_charge(history, r)
                 if charge is not None and charge.reliable:
-                    main = rt.format_remaining(charge.hours) + "后充满"
-                    hint = _clean_hint(rt.source_hint(charge))
+                    if en:
+                        main = _format_remaining_en(charge.hours) + " to full"
+                        hint = _source_hint_en(charge)
+                    else:
+                        main = rt.format_remaining(charge.hours) + "后充满"
+                        hint = _clean_hint(rt.source_hint(charge))
                     if not hint:
-                        hint = "按本次充电速度推算"
+                        hint = "estimated from the current charging rate" if en else "按本次充电速度推算"
                 else:
                     muted = True
             except Exception as exc:  # pragma: no cover
@@ -379,27 +571,38 @@ class PanelService:
                 _log("估算可用时间失败: %r" % (exc,))
                 est = None
             if est is None:
-                main = "数据不足"
+                main = "Not enough data" if en else "数据不足"
                 muted = True
             else:
-                main = rt.format_remaining(est)
-                hint = _clean_hint(rt.source_hint(est).strip("（）()"))
+                if en:
+                    main = _format_remaining_en(est)
+                    hint = _source_hint_en(est)
+                else:
+                    main = rt.format_remaining(est)
+                    hint = _clean_hint(rt.source_hint(est).strip("（）()"))
         elif r is not None and r.off:
-            main = "设备已关闭"
+            main = "Device is off" if en else "设备已关闭"
             muted = True
         else:
             muted = True
 
         approx, rest = "", main
-        if main.startswith("约 "):
-            approx, rest = "约", main[2:]
-        if main in ("—", "数据不足", "正在充电", "设备已关闭"):
-            muted = True
+        if en:
+            if main.startswith("~"):
+                approx, rest = "~", main[1:].lstrip()
+            if main in ("—", "Not enough data", "Charging", "Device is off"):
+                muted = True
+        else:
+            if main.startswith("约 "):
+                approx, rest = "约", main[2:]
+            if main in ("—", "数据不足", "正在充电", "设备已关闭"):
+                muted = True
         return {"label": label, "text": main, "approx": approx, "rest": rest,
                 "hint": hint, "muted": muted}
 
     # ---- DPI / 规格 ------------------------------------------------------ #
-    def _dpi_payload(self, info: Optional[dict]) -> dict:
+    def _dpi_payload(self, info: Optional[dict], lang: str = "zh-CN") -> dict:
+        en = lang == "en-US"
         dev = (info or {}).get("data") or {}
         dpi_state = (info or {}).get("dpi") or {}
         profiles = dev.get("profiles") or []
@@ -432,15 +635,15 @@ class PanelService:
         updated = ""
         if when is not None:
             try:
-                updated = "更新于 " + when.strftime("%H:%M:%S")
+                updated = ("Updated " if en else "更新于 ") + when.strftime("%H:%M:%S")
             except Exception:
                 updated = ""
-        return {"available": True, "active": active,
-                "note": "当前第 %d 档 · 共 %d 档" % (active, len(stages)),
-                "updated": updated, "stages": out}
+        note = ("Stage %d of %d" % (active, len(stages))) if en else ("当前第 %d 档 · 共 %d 档" % (active, len(stages)))
+        return {"available": True, "active": active, "note": note, "updated": updated, "stages": out}
 
     @staticmethod
-    def _polling_text(info: Optional[dict]) -> str:
+    def _polling_text(info: Optional[dict], lang: str = "zh-CN") -> str:
+        en = lang == "en-US"
         pol = ((info or {}).get("polling") or {})
         rate = pol.get("pollingRateWireless") or pol.get("pollingRate")
         if not rate:
@@ -454,18 +657,22 @@ class PanelService:
             more = extra.get("wireless") or extra.get("wired")
             if more:
                 try:
-                    text += " · 游戏内 %d Hz" % int(more)
+                    text += ((" · in-game %d Hz" if en else " · 游戏内 %d Hz") % int(more))
                 except (TypeError, ValueError):
                     pass
         return text
 
-    def _specs_payload(self, info: Optional[dict]) -> list:
+    def _specs_payload(self, info: Optional[dict], lang: str = "zh-CN") -> list:
+        en = lang == "en-US"
         dev = (info or {}).get("data") or {}
         fw = ((dev.get("firmwareInfo") or {}).get("currentFWVersion") or "—")
         mn, mx = dev.get("minDPI"), dev.get("maxDPI")
         rng = "%s ~ %s" % (mn, mx) if mn and mx else "—"
         step = dev.get("dpiStep")
-        axes = "X/Y 独立" if dev.get("supportXYDPI") else "X/Y 联动"
+        if en:
+            axes = "X/Y independent" if dev.get("supportXYDPI") else "X/Y linked"
+        else:
+            axes = "X/Y 独立" if dev.get("supportXYDPI") else "X/Y 联动"
         profiles = dev.get("profiles") or []
         active_name = next((p.get("name") for p in profiles
                             if p.get("guid") == dev.get("activeProfile")), None)
@@ -473,28 +680,29 @@ class PanelService:
         if not info:
             conn = "—"
         elif dev.get("useBle"):
-            conn = "蓝牙"
+            conn = "Bluetooth" if en else "蓝牙"
         elif "1E0B8ED0" in src:
-            conn = "USB 有线"
+            conn = "USB wired" if en else "USB 有线"
         else:
-            conn = "2.4GHz 无线接收器"
-        rows = [
-            ("固件版本", fw),
-            ("报告率", self._polling_text(info)),
-            ("DPI 范围", rng),
-            ("DPI 步进", ("%s · %s" % (step, axes)) if step else axes),
-            ("连接方式", conn),
-            ("当前配置", active_name or "—"),
-        ]
+            conn = "2.4 GHz wireless receiver" if en else "2.4GHz 无线接收器"
+        if en:
+            rows = [("Firmware", fw), ("Polling rate", self._polling_text(info, lang)),
+                    ("DPI range", rng), ("DPI step", ("%s · %s" % (step, axes)) if step else axes),
+                    ("Connection", conn), ("Active profile", active_name or "—")]
+        else:
+            rows = [("固件版本", fw), ("报告率", self._polling_text(info, lang)),
+                    ("DPI 范围", rng), ("DPI 步进", ("%s · %s" % (step, axes)) if step else axes),
+                    ("连接方式", conn), ("当前配置", active_name or "—")]
         return [{"k": k, "v": str(v)} for k, v in rows]
 
     # ---- 使用时间与耗电 -------------------------------------------------- #
-    def _usage_payload(self, info: Optional[dict], history: list, pid: Optional[str]) -> dict:
-        day = self._usage_day(info, history, pid)
-        cycle = self._usage_cycle(history)
+    def _usage_payload(self, info: Optional[dict], history: list, pid: Optional[str], lang: str = "zh-CN") -> dict:
+        day = self._usage_day(info, history, pid, lang)
+        cycle = self._usage_cycle(history, lang)
         return {"day": day, "cycle": cycle}
 
-    def _usage_day(self, info: Optional[dict], history: list, pid: Optional[str]) -> dict:
+    def _usage_day(self, info: Optional[dict], history: list, pid: Optional[str], lang: str = "zh-CN") -> dict:
+        en = lang == "en-US"
         # 与旧面板 _draw_usage 同一口径：今天 / 昨天 / 前 7 天均值 / 再前 7 天均值。
         try:
             rows = rt.daily_usage(pid, 21)
@@ -518,22 +726,36 @@ class PanelService:
                 return "%.1f h" % hours
             return "%.0f h" % round(hours)
 
-        cells = [("今天", today_h), ("昨天", yest_h), ("7 日均", avg7),
-                 ("上周均", avg_prev if prev_days >= 4 else 0.0)]
+        if en:
+            cells = [("Today", today_h), ("Yesterday", yest_h), ("7-day avg", avg7),
+                     ("Last-week avg", avg_prev if prev_days >= 4 else 0.0)]
+        else:
+            cells = [("今天", today_h), ("昨天", yest_h), ("7 日均", avg7),
+                     ("上周均", avg_prev if prev_days >= 4 else 0.0)]
         metrics = []
         for i, (label, hours) in enumerate(cells):
             num, unit = _split_value(short(hours))
             metrics.append({"label": label, "num": num, "unit": unit,
                             "highlight": i == 0 and hours > 0})
         parts = []
-        if yest_h > 0.05:
-            diff = today_h - yest_h
-            parts.append("今天比昨天%s %.1f 小时" % ("多" if diff >= 0 else "少", abs(diff)))
-        if avg7 > 0.05:
-            diff = today_h - avg7
-            parts.append("比 7 日均%s %.1f 小时" % ("多" if diff >= 0 else "少", abs(diff)))
-        elif avg_prev > 0.05:
-            parts.append("上周同期日均 %.1f 小时" % avg_prev)
+        if en:
+            if yest_h > 0.05:
+                diff = today_h - yest_h
+                parts.append("%.1f h %s than yesterday" % (abs(diff), "more" if diff >= 0 else "less"))
+            if avg7 > 0.05:
+                diff = today_h - avg7
+                parts.append("%.1f h %s than the 7-day average" % (abs(diff), "more" if diff >= 0 else "less"))
+            elif avg_prev > 0.05:
+                parts.append("Last week's average: %.1f h" % avg_prev)
+        else:
+            if yest_h > 0.05:
+                diff = today_h - yest_h
+                parts.append("今天比昨天%s %.1f 小时" % ("多" if diff >= 0 else "少", abs(diff)))
+            if avg7 > 0.05:
+                diff = today_h - avg7
+                parts.append("比 7 日均%s %.1f 小时" % ("多" if diff >= 0 else "少", abs(diff)))
+            elif avg_prev > 0.05:
+                parts.append("上周同期日均 %.1f 小时" % avg_prev)
         note = " · ".join(parts)
 
         # 最近 7 天每日掉电柱状图 + 与上周对比的说明：直接复用旧面板整理好的 week_rows。
@@ -547,84 +769,116 @@ class PanelService:
         prev_total = sum(d for _, d, _, _ in prev)
         hours = sum(h for _, _, h, _ in week)
         prev_hours = sum(h for _, _, h, _ in prev)
-        week_note = "共掉 %d%%" % total
-        if hours > 0:
-            week_note += " · 日均 %.1f %%/h" % (total / hours)
-        if prev_total > 0 and prev_hours > 0:
-            delta = (total - prev_total) / float(prev_total) * 100.0
-            week_note += " · 比上周%s %d%%" % ("快" if delta >= 0 else "慢", abs(int(round(delta))))
+        if en:
+            week_note = "%d%% total drop" % total
+            if hours > 0:
+                week_note += " · avg %.1f %%/h" % (total / hours)
+            if prev_total > 0 and prev_hours > 0:
+                delta = (total - prev_total) / float(prev_total) * 100.0
+                week_note += " · %d%% %s than last week" % (abs(int(round(delta))), "faster" if delta >= 0 else "slower")
+        else:
+            week_note = "共掉 %d%%" % total
+            if hours > 0:
+                week_note += " · 日均 %.1f %%/h" % (total / hours)
+            if prev_total > 0 and prev_hours > 0:
+                delta = (total - prev_total) / float(prev_total) * 100.0
+                week_note += " · 比上周%s %d%%" % ("快" if delta >= 0 else "慢", abs(int(round(delta))))
         bars = []
         if total > 0:
             for i, (day, drop, day_hours, _sampled) in enumerate(week):
-                tip = "%s · 掉电 %d%%" % (day.strftime("%m-%d"), int(drop))
-                if day_hours > 0:
-                    tip += " · 在用 %.1f 小时" % day_hours
+                if en:
+                    tip = "%s · dropped %d%%" % (day.strftime("%m-%d"), int(drop))
+                    if day_hours > 0:
+                        tip += " · in use %.1f h" % day_hours
+                else:
+                    tip = "%s · 掉电 %d%%" % (day.strftime("%m-%d"), int(drop))
+                    if day_hours > 0:
+                        tip += " · 在用 %.1f 小时" % day_hours
                 bars.append({"label": day.strftime("%d"), "drop": int(drop),
                              "current": i == len(week) - 1, "tip": tip})
         return {"week_note": week_note, "metrics": metrics, "note": note, "bars": bars}
 
-    def _usage_cycle(self, history: list) -> dict:
+    def _usage_cycle(self, history: list, lang: str = "zh-CN") -> dict:
+        en = lang == "en-US"
         try:
             rows = rt.charge_cycles(history, 8)
         except Exception as exc:  # pragma: no cover
             _log("统计充电轮失败: %r" % (exc,))
             rows = []
         norm = []
-        for st, en, drop, low in rows or []:
+        for st, ended, drop, low in rows or []:
             if not isinstance(st, datetime):
                 st = datetime.fromisoformat(str(st))
-            if not isinstance(en, datetime):
-                en = datetime.fromisoformat(str(en))
-            norm.append((st, en, int(drop), int(low)))
+            if not isinstance(ended, datetime):
+                ended = datetime.fromisoformat(str(ended))
+            norm.append((st, ended, int(drop), int(low)))
+        fmt_span = _fmt_span_en if en else _fmt_span
         if not norm:
-            dash = [{"label": "本轮掉电", "num": "—", "unit": "", "highlight": False},
-                    {"label": "本轮时长", "num": "—", "unit": "", "highlight": False},
-                    {"label": "上轮掉电", "num": "—", "unit": "", "highlight": False},
-                    {"label": "上轮时长", "num": "—", "unit": "", "highlight": False}]
-            return {"week_note": "", "metrics": dash, "highlight_today": False,
-                    "note": "还没有完整的充电轮（充满两次之后才有）", "bars": []}
+            if en:
+                labels = ("Current drop", "Current duration", "Previous drop", "Previous duration")
+                empty = "No complete charge cycles yet (available after two full charges)"
+            else:
+                labels = ("本轮掉电", "本轮时长", "上轮掉电", "上轮时长")
+                empty = "还没有完整的充电轮（充满两次之后才有）"
+            dash = [{"label": labels[0], "num": "—", "unit": "", "highlight": False},
+                    {"label": labels[1], "num": "—", "unit": "", "highlight": False},
+                    {"label": labels[2], "num": "—", "unit": "", "highlight": False},
+                    {"label": labels[3], "num": "—", "unit": "", "highlight": False}]
+            return {"week_note": "", "metrics": dash, "highlight_today": False, "note": empty, "bars": []}
 
         def span(row):
             return (row[1] - row[0]).total_seconds() / 3600.0
 
         cur = norm[-1]
         prev = norm[-2] if len(norm) > 1 else None
+        labels = ("Current drop", "Current duration", "Previous drop", "Previous duration") if en else ("本轮掉电", "本轮时长", "上轮掉电", "上轮时长")
         metrics = [
-            {"label": "本轮掉电", "num": str(cur[2]), "unit": "%", "highlight": False},
-            {"label": "本轮时长", "num": _split_value(_fmt_span(span(cur)))[0],
-             "unit": _split_value(_fmt_span(span(cur)))[1], "highlight": False},
-            {"label": "上轮掉电", "num": str(prev[2]) if prev else "—",
+            {"label": labels[0], "num": str(cur[2]), "unit": "%", "highlight": False},
+            {"label": labels[1], "num": _split_value(fmt_span(span(cur)))[0],
+             "unit": _split_value(fmt_span(span(cur)))[1], "highlight": False},
+            {"label": labels[2], "num": str(prev[2]) if prev else "—",
              "unit": "%" if prev else "", "highlight": False},
-            {"label": "上轮时长", "num": _split_value(_fmt_span(span(prev)))[0] if prev else "—",
-             "unit": _split_value(_fmt_span(span(prev)))[1] if prev else "", "highlight": False},
+            {"label": labels[3], "num": _split_value(fmt_span(span(prev)))[0] if prev else "—",
+             "unit": _split_value(fmt_span(span(prev)))[1] if prev else "", "highlight": False},
         ]
         total_drop = sum(r[2] for r in norm)
         total_hours = sum(span(r) for r in norm) or 1.0
-        note = "共 %d 轮 · 平均 %.2f %%/h（墙钟，含休眠）" % (len(norm), total_drop / total_hours)
+        if en:
+            note = "%d cycles · avg %.2f %%/h (wall clock, includes sleep)" % (len(norm), total_drop / total_hours)
+        else:
+            note = "共 %d 轮 · 平均 %.2f %%/h（墙钟，含休眠）" % (len(norm), total_drop / total_hours)
         spans = [max(1.0, span(r)) for r in norm[-7:]]
         shown = norm[-7:]
         shown_drop = sum(r[2] for r in shown)
-        week_note = "共 %d 轮 · 平均 %s/轮 · 共掉 %d%%" % (
-            len(shown), _fmt_span(sum(spans) / len(spans)), shown_drop)
+        if en:
+            week_note = "%d cycles · avg %s/cycle · %d%% total drop" % (
+                len(shown), fmt_span(sum(spans) / len(spans)), shown_drop)
+        else:
+            week_note = "共 %d 轮 · 平均 %s/轮 · 共掉 %d%%" % (
+                len(shown), fmt_span(sum(spans) / len(spans)), shown_drop)
         bars = []
-        for st, en, drop, low in shown:
-            bars.append({
-                "label": st.strftime("%m/%d"), "drop": drop, "current": False,
-                "tip": "%s → %s · 掉电 %d%% · 最低 %d%% · %s"
-                       % (st.strftime("%m-%d %H:%M"), en.strftime("%m-%d %H:%M"),
-                          drop, low, _fmt_span(span((st, en, drop, low)))),
-            })
+        for st, en_time, drop, low in shown:
+            if en:
+                tip = "%s → %s · dropped %d%% · low %d%% · %s" % (
+                    st.strftime("%m-%d %H:%M"), en_time.strftime("%m-%d %H:%M"), drop, low, fmt_span(span((st, en_time, drop, low))))
+            else:
+                tip = "%s → %s · 掉电 %d%% · 最低 %d%% · %s" % (
+                    st.strftime("%m-%d %H:%M"), en_time.strftime("%m-%d %H:%M"), drop, low, fmt_span(span((st, en_time, drop, low))))
+            bars.append({"label": st.strftime("%m/%d"), "drop": drop, "current": False, "tip": tip})
         return {"week_note": week_note, "metrics": metrics, "note": note, "bars": bars}
 
     # ---- 更新说明 -------------------------------------------------------- #
-    def _whats_new_payload(self) -> Optional[dict]:
+    def _whats_new_payload(self, lang: str = "zh-CN") -> Optional[dict]:
         try:
             import whats_new
             cfg = rt.load_config()
             version = str(rt.APP_VERSION)
             if str(cfg.get("seen_version") or "") == version:
                 return None
-            items = whats_new.for_version(version)
+            if lang == "en-US" and version in WHATS_NEW_EN:
+                items = WHATS_NEW_EN[version]
+            else:
+                items = whats_new.for_version(version)
             if not items:
                 whats_new.mark_seen(version)
                 return None
@@ -647,12 +901,16 @@ class PanelService:
     @staticmethod
     def _default_values(styles: list, accents: list, widgets: list,
                         widget_default: str = DEFAULT_WIDGET_ICON_STYLE) -> dict:
+        """外观/状态色的出厂默认（恢复默认只重置这一组）。"""
         defaults = getattr(rt, "DEFAULT_CONFIG", None)
         if not isinstance(defaults, dict):
             defaults = {}
         style_keys = [k for k, _ in styles]
-        accent_keys = [k for k, _, _ in accents]
+        accent_keys = [a["key"] for a in accents]
         widget_keys = [k for k, _ in widgets]
+        tp = _theme_palette_module()
+        low_keys = [a["key"] for a in _status_catalog("low")] or ["iris", "aqua", "sky"]
+        high_keys = [a["key"] for a in _status_catalog("critical")] or ["magenta", "violet", "tangerine"]
 
         def pick(key, allowed, fallback):
             value = defaults.get(key, fallback)
@@ -664,24 +922,43 @@ class PanelService:
             value = defaults.get(key, fallback)
             return value if type(value) is bool else fallback
 
+        low_default = str(getattr(tp, "DEFAULT_LOW", "iris") or "iris")
+        high_default = str(getattr(tp, "DEFAULT_CRITICAL", "magenta") or "magenta")
         return {
             "icon_style": pick("icon_style", style_keys, "tile"),
             "icon_accent": pick("icon_accent", accent_keys, "mint"),
             "icon_hide_bg": flag("icon_hide_bg", True),
             "taskbar_widget": flag("taskbar_widget", True),
-            # 小组件的默认样式由状态栏模块决定（2.0.1 起是 signature 曜石仪表）；
-            # 旧配置里存的 auto / ring 仍原样保留，只有缺省或脏值才落在这里。
             "widget_icon_style": widget_default if widget_default in widget_keys else widget_keys[0],
+            # 偏低 / 告急只从冷色→玫红系里取默认，不再回退到黄/红。
+            "status_low": low_default if low_default in low_keys else low_keys[0],
+            "status_critical": high_default if high_default in high_keys else high_keys[0],
         }
+
+    @staticmethod
+    def _general_defaults() -> dict:
+        defaults = getattr(rt, "DEFAULT_CONFIG", None)
+        if not isinstance(defaults, dict):
+            defaults = {}
+        out = {}
+        for key in GENERAL_BOOL_KEYS:
+            value = defaults.get(key, True)
+            out[key] = value if type(value) is bool else True
+        out["language"] = "zh-CN"
+        out["device"] = "auto"
+        return out
 
     @staticmethod
     def _values_from_config(cfg: dict, defaults: dict, allowed: dict) -> dict:
         """只把合法的值交给前端；配置里偶发的脏值按默认值显示，不改文件。"""
         values = {}
-        for key in APPEARANCE_KEYS:
+        bool_keys = set(GENERAL_BOOL_KEYS) | {"icon_hide_bg", "taskbar_widget"}
+        for key in SETTINGS_KEYS:
             raw = cfg.get(key, defaults[key])
-            if key in ("icon_hide_bg", "taskbar_widget"):
+            if key in bool_keys:
                 values[key] = raw if type(raw) is bool else defaults[key]
+            elif key == "device":
+                values[key] = raw if (isinstance(raw, str) and raw in allowed["device"]) else "auto"
             elif isinstance(raw, str) and raw in allowed[key]:
                 values[key] = raw
             else:
@@ -690,24 +967,39 @@ class PanelService:
 
     @staticmethod
     def _validate_setting(key, value, mod) -> None:
-        if not isinstance(key, str) or key not in APPEARANCE_KEYS:
-            raise _SettingsError("不支持的外观设置项")
+        if not isinstance(key, str) or key not in SETTINGS_KEYS:
+            raise _SettingsError("不支持的设置项")
         if key == "icon_style":
             allowed = [k for k, _ in _style_catalog(mod)]
             if not isinstance(value, str) or value not in allowed:
                 raise _SettingsError("不支持的图标样式")
         elif key == "icon_accent":
-            allowed = [k for k, _, _ in _accent_catalog(mod)]
+            allowed = [a["key"] for a in _accent_catalog(mod)]
             if not isinstance(value, str) or value not in allowed:
-                raise _SettingsError("不支持的配色")
+                raise _SettingsError("不支持的强调色")
         elif key == "widget_icon_style":
             allowed = [str(k) for k, _ in _widget_style_catalog()[0]]
             if not isinstance(value, str) or value not in allowed:
                 raise _SettingsError("不支持的小组件图标样式")
-        elif key in ("icon_hide_bg", "taskbar_widget"):
+        elif key == "status_low":
+            allowed = [a["key"] for a in _status_catalog("low")]
+            if not isinstance(value, str) or value not in allowed:
+                raise _SettingsError("不支持的偏低电量状态色")
+        elif key == "status_critical":
+            allowed = [a["key"] for a in _status_catalog("critical")]
+            if not isinstance(value, str) or value not in allowed:
+                raise _SettingsError("不支持的告急电量状态色")
+        elif key == "language":
+            allowed = [k for k, _ in LANGUAGE_OPTIONS]
+            if not isinstance(value, str) or value not in allowed:
+                raise _SettingsError("不支持的语言")
+        elif key == "device":
+            allowed = [d["key"] for d in _devices_payload()]
+            if not isinstance(value, str) or value not in allowed:
+                raise _SettingsError("指定的设备当前不可用")
+        elif key in (set(GENERAL_BOOL_KEYS) | {"icon_hide_bg", "taskbar_widget"}):
             if type(value) is not bool:
-                raise _SettingsError("「%s」只能是开或关" %
-                                     ("透明底" if key == "icon_hide_bg" else "任务栏小组件"))
+                raise _SettingsError("设置项「%s」只能是开或关" % key)
 
     def _preview_uri(self, mod, style: str, accent: str, hide_bg: bool) -> str:
         key = (style, accent, hide_bg)
@@ -732,29 +1024,45 @@ class PanelService:
         styles = _style_catalog(mod)
         accents = _accent_catalog(mod)
         widgets, widget_default = _widget_style_catalog()
+        lows = _status_catalog("low")
+        highs = _status_catalog("critical")
         defaults = self._default_values(styles, accents, widgets, widget_default)
+        defaults.update(self._general_defaults())
+        devices = _devices_payload()
         allowed = {
             "icon_style": {k for k, _ in styles},
-            "icon_accent": {k for k, _, _ in accents},
+            "icon_accent": {a["key"] for a in accents},
             "widget_icon_style": {k for k, _ in widgets},
+            "status_low": {a["key"] for a in lows},
+            "status_critical": {a["key"] for a in highs},
+            "language": {k for k, _ in LANGUAGE_OPTIONS},
+            "device": {d["key"] for d in devices},
         }
         values = self._values_from_config(cfg, defaults, allowed)
         widget_effects = _widget_style_effects(widgets)
         return {
             "ok": True,
+            "locale": values["language"],
             "values": values,
             "styles": [{"key": key, "label": label,
                         "preview": self._preview_uri(mod, key, values["icon_accent"],
                                                      values["icon_hide_bg"])}
                        for key, label in styles],
-            "accents": [{"key": key, "label": label, "hex": hex_color}
-                        for key, label, hex_color in accents],
+            # 强调色目录/实际主题色来自 theme_palette；图标预览仍由 icon_styles 绘制。
+            "accents": [dict(a) for a in accents],
+            "status_low_options": [dict(a) for a in lows],
+            "status_critical_options": [dict(a) for a in highs],
+            "palette": _palette_for(cfg),
+            "languages": [{"key": k, "label": v} for k, v in LANGUAGE_OPTIONS],
             "widget_styles": [{"key": key, "label": label} for key, label in widgets],
             # 2.0.2 WYSIWYG：每种任务栏样式实际读取哪些图标键。widget_effects 是规范名，
             # effects 作为同内容别名，旧前端会忽略这些新增字段。
             "widget_effects": widget_effects,
             "effects": {key: dict(eff) for key, eff in widget_effects.items()},
             "tray_effects": dict(TRAY_EFFECTS),
+            "system": {"autostart": _autostart_state()},
+            "devices": devices,
+            "about": dict(ABOUT_INFO, version=str(rt.APP_VERSION)),
         }
 
     @staticmethod
@@ -834,7 +1142,7 @@ class PanelService:
             return {"ok": False, "error": "保存失败：%s" % exc}
 
     def reset_settings(self) -> dict:
-        """只把外观相关的 5 个键恢复为默认值（rt.DEFAULT_CONFIG / 小组件注册表），其余键一律保留。"""
+        """只把 7 个外观/状态色键恢复默认；语言、通用设置、设备与其它配置一律保留。"""
         try:
             with self._lock:
                 mod = _icon_styles_module()
@@ -850,6 +1158,65 @@ class PanelService:
             _log("恢复默认外观失败: %r\n%s" % (exc, traceback.format_exc()))
             return {"ok": False, "error": "保存失败：%s" % exc}
 
+    def set_autostart(self, enabled) -> dict:
+        """开机自启开关：复用 razer_tray 现有逻辑，校验生效结果；失败返回错误而不假成功。"""
+        if type(enabled) is not bool:
+            return {"ok": False, "error": "开机自动启动只能是开或关"}
+        with self._lock:
+            try:
+                before = _autostart_state()
+                if enabled == before:
+                    return {"ok": True, "autostart": before, "changed": False}
+                toggle = getattr(rt, "toggle_autostart", None)
+                if callable(toggle):
+                    toggle()
+                else:
+                    setter = getattr(rt, "set_autostart", None)
+                    if not callable(setter):
+                        raise RuntimeError("当前版本不支持修改开机自启")
+                    setter(enabled)
+                    for name, on in (("clear_startup_block", False), ("clear_startup_folder_block", False),
+                                     ("write_startup_cmd", enabled), ("remove_startup_cmd", not enabled)):
+                        fn = getattr(rt, name, None)
+                        if callable(fn):
+                            try:
+                                fn()
+                            except Exception:
+                                pass
+                    marker = getattr(rt, "_set_autostart_marker", None)
+                    if callable(marker):
+                        try:
+                            marker("1" if enabled else "0")
+                        except Exception:
+                            pass
+                after = _autostart_state()
+                if after != enabled:
+                    raise RuntimeError("系统未接受开机自启更改")
+                return {"ok": True, "autostart": after, "changed": True}
+            except Exception as exc:
+                _log("设置开机自启失败: %r" % (exc,))
+                return {"ok": False, "error": "设置开机自动启动失败：%s" % exc}
+
+    def open_github(self) -> bool:
+        """只打开常量里的项目主页，不接受任意 URL。"""
+        url = str(ABOUT_INFO.get("github") or "")
+        if url != GITHUB_URL or not url.startswith("https://github.com/IchigayaAr1sa/RazerBatteryTray"):
+            _log("拒绝打开非白名单链接")
+            return False
+        try:
+            if webbrowser.open(url, new=2):
+                return True
+        except Exception as exc:
+            _log("默认浏览器打开 GitHub 失败，尝试系统回退: %r" % (exc,))
+        try:
+            starter = getattr(os, "startfile", None)
+            if callable(starter):
+                starter(url)
+                return True
+        except Exception as exc:
+            _log("打开 GitHub 失败: %r" % (exc,))
+        return False
+
     # ---- 对外：完整状态 -------------------------------------------------- #
     def snapshot(self) -> dict:
         with self._lock:
@@ -860,6 +1227,12 @@ class PanelService:
                 return {"ok": False, "error": str(exc), "version": rt.APP_VERSION}
 
     def _snapshot(self) -> dict:
+        try:
+            cfg_now = rt.load_config()
+            lang = "en-US" if isinstance(cfg_now, dict) and str(cfg_now.get("language") or "") == "en-US" else "zh-CN"
+        except Exception:
+            lang = "zh-CN"
+        en = lang == "en-US"
         info = self._device_info()
         dev = (info or {}).get("data") or {}
         r = self.watcher.reading
@@ -878,9 +1251,9 @@ class PanelService:
         except Exception:
             pid = None
 
-        name, subtitle = self._device_copy(info)
-        battery = self._battery_payload(r)
-        estimate = self._estimate_payload(r, history)
+        name, subtitle = self._device_copy(info, lang)
+        battery = self._battery_payload(r, lang)
+        estimate = self._estimate_payload(r, history, lang)
         raw_history = []
         for when, level in history:
             try:
@@ -889,25 +1262,26 @@ class PanelService:
                 continue
         photo = self._product_image(dev)
         source_file = os.path.basename((info or {}).get("path") or "")
-        if info:
-            foot = "数据源 Synapse 日志 · 每 1.5 秒刷新"
+        if en:
+            foot = ("Source: Synapse logs · refreshes every 1.5 s" if info else "No Razer Synapse 4 device logs found")
         else:
-            foot = "未找到 Razer Synapse 4 的设备日志"
+            foot = ("数据源 Synapse 日志 · 每 1.5 秒刷新" if info else "未找到 Razer Synapse 4 的设备日志")
         state = {
             "ok": True,
             "version": str(rt.APP_VERSION),
+            "locale": lang,
             "generated_at": int(time.time() * 1000),
             "device": {"name": name, "subtitle": subtitle, "pid": pid or ""},
             "battery": battery,
             "estimate": estimate,
             "product_image": photo,
             "history": raw_history,
-            "dpi": self._dpi_payload(info),
-            "specs": self._specs_payload(info),
-            "usage": self._usage_payload(info, history, pid),
+            "dpi": self._dpi_payload(info, lang),
+            "specs": self._specs_payload(info, lang),
+            "usage": self._usage_payload(info, history, pid, lang),
             "source_file": source_file,
             "footer": foot,
-            "whats_new": self._whats_new_payload() if not self._closed else None,
+            "whats_new": self._whats_new_payload(lang) if not self._closed else None,
         }
         # 托盘 --settings 拉起时只请求一次：首帧为 True，之后（含轮询）恒为 False，
         # 用户关掉浮层后不会在下一轮 get_state 又被弹回来。
@@ -963,6 +1337,12 @@ class PanelApi:
 
     def reset_settings(self) -> dict:
         return self._service.reset_settings()
+
+    def set_autostart(self, enabled) -> dict:
+        return self._service.set_autostart(enabled)
+
+    def open_github(self) -> bool:
+        return self._service.open_github()
 
     def open_synapse(self) -> bool:
         try:

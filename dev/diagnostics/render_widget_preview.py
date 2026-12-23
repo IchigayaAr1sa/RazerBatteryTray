@@ -7,10 +7,16 @@
     py -3 -B dev/diagnostics/render_widget_preview.py --temp    # 预览写到系统临时目录
 
 2.0.2 契约：
-  * signature 曜石仪表：充足档与悬停卡片实时跟随托盘 icon_accent（薄荷/浅蓝/藕紫/杏橙/蜜桃）；
+  * signature 曜石仪表：充足档（>=50%）与悬停卡片实时跟随托盘 icon_accent（薄荷/浅蓝/藕紫/
+    杏橙/蜜桃）；偏低 20–49% 取 ICON_OPTIONS['status_low']，告急 <20% 取
+    ICON_OPTIONS['status_critical']（theme_palette 默认鸢尾紫 #8f9bff / 玫红 #ff5c9e，
+    备选 aqua/sky 与 violet/tangerine），bright/deep/glow/ink 都由配置 hex 派生；
+    充电始终冰蓝闪电，与强调色/状态色无关；
   * auto 跟随电量图标：恢复 2.0.0 原路径，直接 rt.make_icon 当前 icon_style，icon_accent /
     icon_hide_bg 原样生效（透明底与 icon_styles 新曜石不透明底都复用同一绘制）；
-  * ring 经典细圆环：固定状态色板，不随强调色变化。
+  * ring 经典细圆环：固定旧状态色板，不随强调色或状态色板变化；
+  * 悬停卡片内部缺省文案跟随 ICON_OPTIONS['language']：zh-CN 默认原样，en-US 为
+    Mouse / Charging / Discharging / Waiting for reading（只换字符串，版式/配色不变）。
 
 托盘颜色/样式用本脚本里的假 host 注入 ICON_OPTIONS + make_icon 模拟，不触发 razer_tray 导入。
 """
@@ -32,6 +38,7 @@ if APP_DIR not in sys.path:
 
 import taskbar_widget as tw  # noqa: E402  只导入定义，不实例化 TaskbarWidget
 import icon_styles as _ist  # noqa: E402  仅用于假 host 的 make_icon
+import theme_palette as _palette  # noqa: E402  2.0.2 状态色板（纯数据/纯函数）
 from PIL import Image, ImageChops, ImageDraw, ImageFilter  # noqa: E402
 
 SHOTS = os.path.join(ROOT, "docs", "screenshots")
@@ -44,9 +51,14 @@ POSTER_BASE = (8, 10, 14)
 POSTER_W = 1700
 
 
+DEFAULT_LOW = _palette.LOW_COLORS[_palette.DEFAULT_LOW]["hex"]
+DEFAULT_CRITICAL = _palette.CRITICAL_COLORS[_palette.DEFAULT_CRITICAL]["hex"]
+
+
 class _PreviewHost:
-    """假托盘中转：只实现小组件用到的 ICON_OPTIONS 与 make_icon(level, charging, size)."""
-    ICON_OPTIONS = {"style": "digits", "accent": "mint", "hide_bg": True}
+    """假托盘中转：实现小组件用到的 ICON_OPTIONS 与 make_icon(level, charging, size)."""
+    ICON_OPTIONS = {"style": "digits", "accent": "mint", "hide_bg": True,
+                    "status_low": DEFAULT_LOW, "status_critical": DEFAULT_CRITICAL, "language": "zh-CN"}
 
     @staticmethod
     def make_icon(level, charging, size=64, light=None, with_pct=None):
@@ -56,17 +68,22 @@ class _PreviewHost:
 
 
 tw._host_module = lambda: _PreviewHost
-tw._peek_tray_accent = lambda: str(_PreviewHost.ICON_OPTIONS.get("accent") or "mint").lower()
 
 
-def _use_tray(style=None, accent=None, hide_bg=None):
-    """模拟托盘 apply_icon_options 后的当前选择；_tray_accent 仍走真实实现。"""
+def _use_tray(style=None, accent=None, hide_bg=None, low=None, critical=None, language=None):
+    """模拟托盘 apply_icon_options 后的当前选择；_tray_accent / 状态色 / 文案仍走真实实现。"""
     if style is not None:
         _PreviewHost.ICON_OPTIONS["style"] = style
     if accent is not None:
         _PreviewHost.ICON_OPTIONS["accent"] = accent
     if hide_bg is not None:
         _PreviewHost.ICON_OPTIONS["hide_bg"] = bool(hide_bg)
+    if low is not None:
+        _PreviewHost.ICON_OPTIONS["status_low"] = low
+    if critical is not None:
+        _PreviewHost.ICON_OPTIONS["status_critical"] = critical
+    if language is not None:
+        _PreviewHost.ICON_OPTIONS["language"] = language
 
 
 def _tracked(draw, x, y, text, font, fill, tracking=1.6):
@@ -141,6 +158,8 @@ ACCENTS = [
     ("orange", "杏橙", "orange", "#F1B77E"),
     ("pink", "蜜桃", "pink", "#FF9C9C"),
 ]
+LOW_CHOICES = [("iris", "鸢尾紫", "#8f9bff", True), ("aqua", "湖水青", "#32d6c5", False), ("sky", "烟蓝", "#6bb8ff", False)]
+CRIT_CHOICES = [("magenta", "玫红", "#ff5c9e", True), ("violet", "堇紫", "#c77dff", False), ("tangerine", "珊瑚橙", "#ff8a5c", False)]
 STYLE_ORDER = ["ring", "tile", "pill", "battery", "digits", "compact"]
 TOOLTIP_NAME = "Razer 炼狱蝰蛇 V4 专业版"
 TOOLTIP_EST = "预计可用：约 22 天 7 小时"
@@ -148,7 +167,7 @@ TOOLTIP_WHEN = "数据 16:40 · 放电中"
 
 
 def render_poster():
-    w, h = POSTER_W, 1372
+    w, h = POSTER_W, 1850
     poster = _poster_background(w, h)
     draw = ImageDraw.Draw(poster)
 
@@ -169,7 +188,7 @@ def render_poster():
     draw.ellipse([80, 67, 88, 75], fill=volt)
     _tracked(draw, 100, 62, "RAZERBATTERY TRAY 2.0.2     /     APPEARANCE HOTFIX", f_kick, mint_soft, 2.0)
     draw.text((78, 90), "所见即所选", font=f_title, fill=text1)
-    draw.text((80, 168), "2.0.2 外观热修：曜石仪表实时换色   ·   跟随电量图标恢复原样   ·   细圆环经典不变", font=f_sub, fill=(152, 166, 182))
+    draw.text((80, 168), "2.0.2：曜石仪表实时换色   ·   状态色改走鸢尾紫 / 玫红   ·   跟随电量图标恢复原样   ·   细圆环经典不变", font=f_sub, fill=(152, 166, 182))
     badge = "2.0.2   ·   APPEARANCE FIX"
     bw = int(math.ceil(_tracked_width(badge, f_kick, 1.5))) + 28
     bx = 1620 - bw
@@ -182,7 +201,7 @@ def render_poster():
     draw.ellipse([80, y + 7, 87, y + 14], fill=volt)
     _tracked(draw, 99, y - 1, "SIGNATURE   /   OBSIDIAN INSTRUMENT   /   125% DPI", f_kick, mint_soft, 1.8)
     draw.text((80, y + 26), "强调色实时跟随", font=f_sec, fill=text1)
-    _draw_note = "切换薄荷 / 浅蓝 / 藕紫 / 杏橙 / 蜜桃，充足档立即换色；偏低琥珀、告急珊瑚红、充电冰蓝仍按状态固定"
+    _draw_note = "切换薄荷 / 浅蓝 / 藕紫 / 杏橙 / 蜜桃，充足档（≥50%）立即换色；偏低 / 告急改由下方状态色板决定，充电仍为冰蓝"
     draw.text((80 + draw.textlength("强调色实时跟随", font=f_sec) + 22, y + 36), _draw_note, font=f_note, fill=text3)
     strip_y, strip_x, strip_w, strip_h = y + 86, 80, 1540, 60
     strip = _strip_layer(strip_w, strip_h, TASKBAR_DARK)
@@ -258,8 +277,59 @@ def render_poster():
         draw.text((int(round(ax + iw / 2.0 - cw / 2.0)), abg_y + abg_h + 9), cn, font=f_cap, fill=col)
         ax += iw + 52
 
-    # ---------------- 3) tooltip follows signature accent ----------------
-    y4 = 966
+    # ---------------- 3) status tones: low / critical from configured hex ----------------
+    y5 = 958
+    draw = ImageDraw.Draw(poster)
+    draw.ellipse([80, y5 + 7, 87, y5 + 14], fill=volt)
+    _tracked(draw, 99, y5 - 1, "STATUS TONES   /   LOW + CRITICAL   /   125% DPI", f_kick, mint_soft, 1.8)
+    draw.text((80, y5 + 26), "状态色：鸢尾紫偏低，玫红告急", font=f_sec, fill=text1)
+    sn = "20–49% 取 status_low，<20% 取 status_critical；亮 / 深 / 辉光 / 墨色都由配置 hex 派生，改色立即生效"
+    draw.text((80 + draw.textlength("状态色：鸢尾紫偏低，玫红告急", font=f_sec) + 22, y5 + 36), sn, font=f_note, fill=text3)
+    st_y = y5 + 88
+    st_strip = _strip_layer(strip_w, strip_h, TASKBAR_DARK, radius=16)
+    poster.paste(st_strip, (strip_x, st_y), st_strip)
+    draw = ImageDraw.Draw(poster)
+
+    def _status_item(level, charging, low_hex, critical_hex, line1, line2, col):
+        _use_tray(accent="mint", low=low_hex, critical=critical_hex)
+        im, iw, ih = tw.render_capsule(level, charging, 1.25, icon_style="signature", bg=TASKBAR_DARK)
+        return (im, iw, ih, line1, line2, col)
+
+    low_items = []
+    for key, cn, hx, is_default in LOW_CHOICES:
+        _use_tray(low=hx, critical=DEFAULT_CRITICAL)
+        sigrgb = tw._widget_tone(39, False, "mint")["signal"]
+        low_items.append(_status_item(39, False, hx, DEFAULT_CRITICAL, "%s · %s" % (key, cn),
+                                      ("默认" if is_default else "备选") + "  " + hx, sigrgb))
+    crit_items = []
+    for key, cn, hx, is_default in CRIT_CHOICES:
+        _use_tray(low=DEFAULT_LOW, critical=hx)
+        sigrgb = tw._widget_tone(15, False, "mint")["signal"]
+        crit_items.append(_status_item(15, False, DEFAULT_LOW, hx, "%s · %s" % (key, cn),
+                                       ("默认" if is_default else "备选") + "  " + hx, sigrgb))
+    _use_tray(low=DEFAULT_LOW, critical=DEFAULT_CRITICAL)
+    charge_col = tw._widget_tone(61, True, "mint")["signal"]
+    charge_items = [_status_item(61, True, DEFAULT_LOW, DEFAULT_CRITICAL, "充电中 · 61%", "冰蓝固定  不随色板", charge_col)]
+
+    def _group_width(group, gap):
+        return sum(it[1] for it in group) + gap * max(0, len(group) - 1)
+
+    gap_in, gap_group = 30, 74
+    all_status_width = sum(_group_width(g, gap_in) for g in (low_items, crit_items, charge_items)) + 2 * gap_group
+    sx = strip_x + (strip_w - all_status_width) // 2
+    for group in (low_items, crit_items, charge_items):
+        for idx, (im, iw, ih, line1, line2, col) in enumerate(group):
+            poster.paste(im, (sx, st_y + (strip_h - ih) // 2))
+            cx = sx + iw / 2.0
+            cw = draw.textlength(line1, font=f_cap)
+            draw.text((int(round(cx - cw / 2.0)), st_y + strip_h + 11), line1, font=f_cap, fill=col)
+            cw2 = draw.textlength(line2, font=f_cap)
+            draw.text((int(round(cx - cw2 / 2.0)), st_y + strip_h + 32), line2, font=f_cap, fill=(132, 147, 164))
+            sx += iw + (gap_group if idx == len(group) - 1 else gap_in)
+
+    # ---------------- 4) tooltip follows signature accent (healthy) ----------------
+    y4 = 1216
+    draw = ImageDraw.Draw(poster)
     draw.ellipse([80, y4 + 7, 87, y4 + 14], fill=volt)
     _tracked(draw, 99, y4 - 1, "TOOLTIP   /   SIGNATURE   ·   125% DPI", f_kick, mint_soft, 1.8)
     draw.text((80, y4 + 26), "悬停卡片，也跟着换色", font=f_sec, fill=text1)
@@ -281,6 +351,40 @@ def render_poster():
         draw.text((int(round(tx + iw / 2.0 - cw / 2.0)), tip_y + ih + 12), cn, font=f_cap, fill=col)
         tx += iw + gap_t
 
+    # ---------------- 4b) tooltip status tones (low / critical) ----------------
+    y6 = 1528
+    draw = ImageDraw.Draw(poster)
+    draw.ellipse([80, y6 + 8, 87, y6 + 15], fill=volt)
+    draw.text((99, y6 - 2), "状态档也同步换色", font=f_row, fill=mint_soft)
+    draw.text((330, y6), "status_low  iris 默认 / aqua / sky     ·     status_critical  magenta 默认 / violet / tangerine；卡片与胶囊使用同一套派生色",
+              font=f_note, fill=text3)
+    status_tips = [
+        ("iris", "鸢尾紫", "#8f9bff", True, 39, "预计可用：约 9 小时 12 分钟"),
+        ("aqua", "湖水青", "#32d6c5", False, 39, "预计可用：约 9 小时 12 分钟"),
+        ("magenta", "玫红", "#ff5c9e", True, 15, "预计可用：约 1 小时 12 分钟"),
+        ("violet", "堇紫", "#c77dff", False, 15, "预计可用：约 1 小时 12 分钟"),
+    ]
+    st_tips = []
+    for key, cn, hx, is_default, lv, est in status_tips:
+        if lv < 20:
+            _use_tray(low=DEFAULT_LOW, critical=hx)
+        else:
+            _use_tray(low=hx, critical=DEFAULT_CRITICAL)
+        tone = tw._widget_tone(lv, False, "mint")
+        im, iw, ih = tw.render_tooltip(TOOLTIP_NAME, lv, False, est, TOOLTIP_WHEN, 1.25, bg=POSTER_BASE)
+        label = "%s · %s · %s%s" % (key, cn, hx, "  （默认）" if is_default else "")
+        st_tips.append((im, iw, ih, label, tone["signal"]))
+    st_tip_y = y6 + 34
+    gap_s = 38
+    total_s = sum(t[1] for t in st_tips) + gap_s * (len(st_tips) - 1)
+    tx = (w - total_s) // 2
+    draw = ImageDraw.Draw(poster)
+    for img, iw, ih, label, col in st_tips:
+        poster.paste(img, (tx, st_tip_y))
+        cw = draw.textlength(label, font=f_cap)
+        draw.text((int(round(tx + iw / 2.0 - cw / 2.0)), st_tip_y + ih + 12), label, font=f_cap, fill=col)
+        tx += iw + gap_s
+
     # ---------------- footer ----------------
     foot_y = h - 68
     gradient = Image.new("RGBA", (1540, 1), (0, 0, 0, 0))
@@ -292,7 +396,7 @@ def render_poster():
     draw = ImageDraw.Draw(poster)
     fy = foot_y + 19
     x = 80
-    for key, desc, colr in [("signature", "曜石仪表（默认）· 薄荷/浅蓝/藕紫/杏橙/蜜桃实时跟随", mint_soft),
+    for key, desc, colr in [("signature", "曜石仪表（默认）· 实时跟随强调色 · 状态色取 theme_palette", mint_soft),
                             ("auto", "跟随电量图标 · 恢复 2.0.0 托盘样式", (136, 210, 224)),
                             ("ring", "细圆环 · 经典固定色板", (160, 171, 186))]:
         _tag(poster, x, fy - 2, key, f_kick, colr, (17, 22, 29, 255), (48, 59, 73, 255), padx=11, h=26, tracking=0.8)
@@ -350,11 +454,11 @@ def self_check(verbose=True):
     _use_tray(accent="not-a-real-accent")
     assert tw.render_capsule(61, False, 1.25, icon_style="signature", bg=bg)[0].tobytes() == ref
     checks += 2
-    # 低电琥珀 / 告急红 / 充电冰蓝按状态固定，不被 accent 改写
+    # 偏低（鸢尾紫）/ 告急（玫红）/ 充电（冰蓝）按状态取色，不被 accent 改写
     for lv, ch in [(39, False), (15, False), (61, True)]:
         outs = set()
         for acc in accents:
-            _use_tray(accent=acc)
+            _use_tray(accent=acc, low=DEFAULT_LOW, critical=DEFAULT_CRITICAL)
             outs.add(tw.render_capsule(lv, ch, 1.25, icon_style="signature", bg=bg)[0].tobytes())
         assert len(outs) == 1
         checks += 1
@@ -377,6 +481,148 @@ def self_check(verbose=True):
     assert tw._tooltip_accent("ring") == "mint"
     assert tw.render_tooltip(TOOLTIP_NAME, 61, False, TOOLTIP_EST, TOOLTIP_WHEN, 1.25, bg=POSTER_BASE)[0].tobytes() == tips["blue"]
     checks += 3
+
+    # 1d) 2.0.2 EN: tooltip 内部缺省标题 / 状态跟随托盘 language；zh-CN 默认逐字节不变
+    zh_copy = {"title": "鼠标", "charging": "充电中", "discharging": "放电中", "waiting": "等待读数"}
+    en_copy = {"title": "Mouse", "charging": "Charging", "discharging": "Discharging", "waiting": "Waiting for reading"}
+    _use_tray(accent="mint", low=DEFAULT_LOW, critical=DEFAULT_CRITICAL, language="zh-CN")
+    assert tw._tooltip_copy() == zh_copy
+    _use_tray(language="en-US")
+    assert tw._tooltip_copy() == en_copy
+    checks += 2
+    for variant in ("en-us", "en_US", "EN", " en-US "):
+        _PreviewHost.ICON_OPTIONS["language"] = variant
+        assert tw._tooltip_copy() == en_copy
+        checks += 1
+    for bad_lang in ("fr-FR", "", None, "zh-TW", 123):
+        _PreviewHost.ICON_OPTIONS["language"] = bad_lang
+        assert tw._tooltip_copy() == zh_copy
+        checks += 1
+    _use_tray(language="zh-CN")
+    zh_ref = tw.render_tooltip("", 61, False, "", "", 1.25, bg=POSTER_BASE)[0].tobytes()
+    _PreviewHost.ICON_OPTIONS.pop("language", None)
+    assert tw._tooltip_copy() == zh_copy
+    assert tw.render_tooltip("", 61, False, "", "", 1.25, bg=POSTER_BASE)[0].tobytes() == zh_ref
+    checks += 2
+    _use_tray(language="en-US")
+    assert tw.render_tooltip("", 61, False, "", "", 1.25, bg=POSTER_BASE)[0].tobytes() != zh_ref
+    # 三个状态（放电/充电/等待）在英文下都与中文输出不同；有无设备名两种情况都覆盖
+    for nm, lv, ch in [("", 61, False), ("", 61, True), ("", None, False), ("Razer Wireless Mouse", 61, False),
+                       ("Razer Wireless Mouse", 61, True), ("Razer Wireless Mouse", None, False), ("", 15, False)]:
+        _use_tray(language="zh-CN")
+        zh_im = tw.render_tooltip(nm, lv, ch, "", "", 1.25, bg=POSTER_BASE)
+        _use_tray(language="en-US")
+        en_im = tw.render_tooltip(nm, lv, ch, "", "", 1.25, bg=POSTER_BASE)
+        assert en_im[0].mode == "RGB" and en_im[0].size == (en_im[1], en_im[2]) and en_im[0].tobytes() != zh_im[0].tobytes()
+        checks += 1
+    # 英文整套文案（传入英文 estimate / when_text）在四档 DPI 都能完整排版
+    en_cases = [("", 61, False, "Estimated: about 22 days 7 hours left", "Data 16:40 · Discharging"),
+                ("", 61, True, "Estimated: about 43 minutes to full", "Data 16:40 · Charging"),
+                ("", None, False, "", ""),
+                ("Razer DeathAdder V4 Pro", 7, False, "Estimated: about 18 minutes left", "Data 16:40 · Discharging")]
+    for sc in (1.0, 1.25, 1.5, 2.0):
+        for nm, lv, ch, est, when in en_cases:
+            im, w, h = tw.render_tooltip(nm, lv, ch, est, when, sc, bg=POSTER_BASE)
+            assert im.mode == "RGB" and im.size == (w, h)
+            assert int(round(232.0 * sc)) <= w <= int(round(382.0 * sc)) and h > 0
+            checks += 2
+    # 切回中文立即恢复原字节（无缓存残留）；英文不会改变配色/画布模式
+    _use_tray(language="zh-CN")
+    assert tw.render_tooltip("", 61, False, "", "", 1.25, bg=POSTER_BASE)[0].tobytes() == zh_ref
+    checks += 1
+
+    # 1c) 2.0.2 状态色板：偏低 20–49% 用 status_low，告急 <20% 用 status_critical，全部由 hex 派生
+    def expected_status_tone(hx):
+        sig = _palette.hex_to_rgb(hx)
+        deep = tw._mix_rgb(sig, (18, 22, 34), 0.42)
+        return {"signal": sig, "bright": tw._mix_rgb(sig, (255, 255, 255), 0.52), "deep": deep,
+                "glow": tw._mix_rgb(sig, deep, 0.18), "ink": tw._mix_rgb((250, 250, 252), sig, 0.10)}
+
+    assert DEFAULT_LOW == "#8f9bff" and DEFAULT_CRITICAL == "#ff5c9e"
+    _use_tray(accent="mint", low=DEFAULT_LOW, critical=DEFAULT_CRITICAL)
+    iris_rgb, magenta_rgb = _palette.hex_to_rgb(DEFAULT_LOW), _palette.hex_to_rgb(DEFAULT_CRITICAL)
+    for lv in (49, 39, 20):
+        assert tw._widget_tone(lv, False, "mint") == expected_status_tone(DEFAULT_LOW)
+        assert tw._widget_tone(lv, False, "blue")["signal"] == iris_rgb
+        checks += 1
+    for lv in (19, 15, 7, 0):
+        assert tw._widget_tone(lv, False, "mint") == expected_status_tone(DEFAULT_CRITICAL)
+        assert tw._widget_tone(lv, False, "pink")["signal"] == magenta_rgb
+        checks += 1
+    assert tw._widget_tone(50, False, "mint")["signal"] == _ist.ACCENTS["mint"]
+    assert tw._widget_tone(61, True, "mint") is tw._TONE_CHARGE and tw._widget_tone(7, True, "pink") is tw._TONE_CHARGE
+    assert tw._widget_tone(None, False, "mint") is tw._TONE_DIM and tw._widget_tone(None, True, "mint") is tw._TONE_DIM
+    checks += 4
+    # 默认/备选：每个配置 hex 都让 capsule 与 tooltip 实际变色，两两不同
+    low_imgs, low_tips, crit_imgs, crit_tips = {}, {}, {}, {}
+    for key, cn, hx, _d in LOW_CHOICES:
+        _use_tray(accent="orange", low=hx, critical="#deadbe")
+        tone = tw._widget_tone(39, False, "orange")
+        assert tone == expected_status_tone(hx)
+        rgb = tone["signal"]
+        im, w, h = tw.render_capsule(39, False, 1.25, icon_style="signature", bg=bg)
+        colors = {px: n for n, px in im.getcolors(maxcolors=1 << 20)}
+        assert colors.get(rgb, 0) > 5, (key, colors.get(rgb, 0))
+        low_imgs[hx] = im.tobytes()
+        tip = tw.render_tooltip(TOOLTIP_NAME, 39, False, "预计可用：约 9 小时 12 分钟", TOOLTIP_WHEN, 1.25, accent="orange", bg=POSTER_BASE)
+        near = sum(n for n, px in tip[0].getcolors(maxcolors=1 << 20) if sum((px[i] - rgb[i]) ** 2 for i in range(3)) <= 18 * 18)
+        assert near > 5, (key, near)
+        low_tips[hx] = tip[0].tobytes()
+        checks += 3
+    for key, cn, hx, _d in CRIT_CHOICES:
+        _use_tray(accent="blue", low="#deadbe", critical=hx)
+        tone = tw._widget_tone(15, False, "blue")
+        assert tone == expected_status_tone(hx)
+        rgb = tone["signal"]
+        im, w, h = tw.render_capsule(15, False, 1.25, icon_style="signature", bg=bg)
+        colors = {px: n for n, px in im.getcolors(maxcolors=1 << 20)}
+        assert colors.get(rgb, 0) > 5, (key, colors.get(rgb, 0))
+        crit_imgs[hx] = im.tobytes()
+        tip = tw.render_tooltip(TOOLTIP_NAME, 15, False, "预计可用：约 1 小时 12 分钟", TOOLTIP_WHEN, 1.25, accent="blue", bg=POSTER_BASE)
+        near = sum(n for n, px in tip[0].getcolors(maxcolors=1 << 20) if sum((px[i] - rgb[i]) ** 2 for i in range(3)) <= 18 * 18)
+        assert near > 5, (key, near)
+        crit_tips[hx] = tip[0].tobytes()
+        checks += 3
+    assert len(set(low_imgs.values())) == 3 and len(set(crit_imgs.values())) == 3
+    assert len(set(low_tips.values())) == 3 and len(set(crit_tips.values())) == 3
+    checks += 2
+    # 派生色方向：iris 偏蓝紫、aqua 青绿、sky 天蓝；magenta 玫红、violet 紫、tangerine 珊瑚橙
+    assert iris_rgb[2] > iris_rgb[1] > iris_rgb[0]
+    aqua_rgb, sky_rgb = _palette.hex_to_rgb("#32d6c5"), _palette.hex_to_rgb("#6bb8ff")
+    assert aqua_rgb[1] > aqua_rgb[0] and aqua_rgb[2] > aqua_rgb[0]
+    assert sky_rgb[2] > sky_rgb[1] > sky_rgb[0]
+    assert magenta_rgb[0] > magenta_rgb[2] > magenta_rgb[1]
+    violet_rgb, tang_rgb = _palette.hex_to_rgb("#c77dff"), _palette.hex_to_rgb("#ff8a5c")
+    assert violet_rgb[2] > violet_rgb[0] > violet_rgb[1]
+    assert tang_rgb[0] > tang_rgb[1] > tang_rgb[2]
+    checks += 6
+    # 旧默认黄/红已不再出现在默认偏低/告急输出里
+    for old_rgb in [(255, 194, 71), (242, 179, 61), (255, 107, 97), (240, 87, 74)]:
+        _use_tray(accent="mint", low=DEFAULT_LOW, critical=DEFAULT_CRITICAL)
+        c39 = {px for _, px in tw.render_capsule(39, False, 1.25, icon_style="signature", bg=bg)[0].getcolors(maxcolors=1 << 20)}
+        c15 = {px for _, px in tw.render_capsule(15, False, 1.25, icon_style="signature", bg=bg)[0].getcolors(maxcolors=1 << 20)}
+        assert old_rgb not in c39 and old_rgb not in c15
+        checks += 2
+    # live update：改 status_low / critical，重新渲染即可变色；缺失/坏值回到 theme_palette 默认
+    default39 = tw.render_capsule(39, False, 1.25, icon_style="signature", bg=bg)[0].tobytes()
+    default15 = tw.render_capsule(15, False, 1.25, icon_style="signature", bg=bg)[0].tobytes()
+    _use_tray(low="#32d6c5")
+    assert tw.render_capsule(39, False, 1.25, icon_style="signature", bg=bg)[0].tobytes() == low_imgs["#32d6c5"] != default39
+    _use_tray(low=DEFAULT_LOW, critical="#c77dff")
+    assert tw.render_capsule(15, False, 1.25, icon_style="signature", bg=bg)[0].tobytes() == crit_imgs["#c77dff"] != default15
+    checks += 2
+    for bad in (None, "", "#12", "zzzzzz", "#12345"):
+        _PreviewHost.ICON_OPTIONS["status_low"] = bad
+        _PreviewHost.ICON_OPTIONS["status_critical"] = bad
+        assert tw._widget_tone(39, False, "mint") == expected_status_tone(DEFAULT_LOW)
+        assert tw._widget_tone(15, False, "mint") == expected_status_tone(DEFAULT_CRITICAL)
+        checks += 2
+    _PreviewHost.ICON_OPTIONS.pop("status_low", None)
+    _PreviewHost.ICON_OPTIONS.pop("status_critical", None)
+    assert tw.render_capsule(39, False, 1.25, icon_style="signature", bg=bg)[0].tobytes() == default39
+    assert tw.render_capsule(15, False, 1.25, icon_style="signature", bg=bg)[0].tobytes() == default15
+    checks += 2
+    _use_tray(low=DEFAULT_LOW, critical=DEFAULT_CRITICAL)
 
     # 2) auto：逐字节等于 2.0.0 原路径（make_icon 当前选项 -> RGBA -> alpha paste on hover/bg）
     def expected_auto(level, charging, scale, bg_, hover=False):
@@ -449,7 +695,10 @@ def self_check(verbose=True):
         assert base.mode == "RGB" and base.size == (rw, rh) and rh == 48
         ring_ref[(lv, ch)] = base.tobytes()
         for acc in accents + ["unknown"]:
-            _use_tray(accent=acc, hide_bg=(acc == "pink"))
+            # ring 连状态色板也不跟随：同时轮换 accent、status_low、status_critical、hide_bg
+            _use_tray(accent=acc, hide_bg=(acc == "pink"),
+                      low=("#32d6c5" if acc in ("blue", "unknown") else DEFAULT_LOW),
+                      critical=("#c77dff" if acc in ("purple", "orange") else DEFAULT_CRITICAL))
             im, w_, h_ = tw.render_capsule(lv, ch, 1.25, icon_style="ring", bg=bg)
             assert (w_, h_) == (rw, rh) and im.tobytes() == ring_ref[(lv, ch)]
             checks += 1
@@ -475,9 +724,32 @@ def self_check(verbose=True):
         assert s[2] == int(round(36.0 * sc))
         assert a[1:3] == b[1:3]
         checks += 4
+    # 5) 没有任何 host / ICON_OPTIONS 的裸离屏环境：不导入 razer_tray，取 theme_palette 默认值渲染
+    fake_host = tw._host_module
+    try:
+        tw._host_module = tw._HOST_MODULE_IMPL
+        assert tw._tray_accent() == "mint"
+        assert tw._tooltip_copy() == zh_copy
+        assert tw._widget_tone(39, False, "mint") == expected_status_tone(DEFAULT_LOW)
+        assert tw._widget_tone(15, False, "mint") == expected_status_tone(DEFAULT_CRITICAL)
+        raw_tip = tw.render_tooltip(TOOLTIP_NAME, 39, False, "预计可用：约 9 小时 12 分钟", TOOLTIP_WHEN, 1.25, bg=POSTER_BASE)
+        assert raw_tip[1:] == (290, 150)
+        raw_sig = tw.render_capsule(39, False, 1.25, icon_style="signature", bg=bg)
+        assert raw_sig[1:] == (118, 45)
+        _use_tray(accent="mint", low=DEFAULT_LOW, critical=DEFAULT_CRITICAL)
+        assert raw_tip[0].tobytes() == tw.render_tooltip(TOOLTIP_NAME, 39, False, "预计可用：约 9 小时 12 分钟", TOOLTIP_WHEN, 1.25, accent="mint", bg=POSTER_BASE)[0].tobytes()
+        assert raw_sig[0].tobytes() == tw.render_capsule(39, False, 1.25, icon_style="signature", bg=bg)[0].tobytes()
+        checks += 6
+    finally:
+        tw._host_module = fake_host
+        _use_tray(style="digits", accent="mint", hide_bg=True, low=DEFAULT_LOW, critical=DEFAULT_CRITICAL, language="zh-CN")
+    # 常量回退与 theme_palette 默认一致（即便模块缺失也是同值）
+    assert tw._STATUS_LOW_FALLBACK == DEFAULT_LOW and tw._STATUS_CRITICAL_FALLBACK == DEFAULT_CRITICAL
+    checks += 1
     assert "razer_tray" not in sys.modules
     if verbose:
         print("[self-check 2.0.2] %d assertions passed in %.0f ms (razer_tray never imported)" % (checks, (time.perf_counter() - t0) * 1000))
+        print("  status tones: low default %s=%s · critical default %s=%s · alternatives aqua/sky, violet/tangerine verified" % (DEFAULT_LOW, iris_rgb, DEFAULT_CRITICAL, magenta_rgb))
         for sc in (1.0, 1.25, 1.5, 2.0):
             _use_tray(style="digits", accent="mint", hide_bg=True)
             a = tw.render_capsule(61, False, sc, icon_style="auto", bg=bg)

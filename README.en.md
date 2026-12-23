@@ -6,7 +6,7 @@ A native-feeling **Windows battery tray and device panel for Razer wireless mice
 
 ![RazerBatteryTray 2.0.0 device panel](<docs/screenshots/面板截图-2.0.0.png>)
 
-![RazerBatteryTray 2.0.2 appearance settings: only controls that affect the currently visible target are shown](<docs/screenshots/外观设置-2.0.2-曜石仪表.png>)
+![RazerBatteryTray 2.0.2 Settings Center with live theme and battery-status color previews](<docs/screenshots/外观设置-2.0.2-设置中心-English.png>)
 
 > **A friendly note.** RazerBatteryTray is an amateur, spare-time **hobby project**. There is no company or team behind it, no SLA, no guaranteed support and no promised roadmap dates. It is shared in the hope that it is useful to someone else. Issues and pull requests are welcome, but replies may be slow or may never come; please be patient and kind.
 >
@@ -14,7 +14,7 @@ A native-feeling **Windows battery tray and device panel for Razer wireless mice
 
 ## Project status
 
-- **Current release: 2.0.2 (appearance-linkage hotfix).** On top of the 2.0 WebView2 panel, the default taskbar widget is the “Obsidian Instrument” (`signature`, accent follows the selected accent color). `auto` means “follow battery icon”: the chosen icon style, accent and transparent-background setting are drawn directly on the taskbar. `ring` keeps the classic thin ring. Appearance settings now live in an in-window WebView2 sheet and are **WYSIWYG**: only options that truly affect the currently visible target are shown. The first screenshot above is the 2.0.0 main panel; the second is the 2.0.2 appearance sheet, with new taskbar previews below.
+- **Current release: 2.0.2.** On top of the 2.0 WebView2 panel, this release adds a full **Settings Center**: five theme accent palettes recolor the whole dashboard live; low/critical battery states use separate selectable palettes (defaults **Iris / Magenta**, no longer yellow/red) while numeric thresholds and distinct icon/text badges remain unambiguous; former tray right-click settings move into General; a real **简体中文 / English** switch and an About page (author and GitHub) are included. The taskbar default is the Obsidian Gauge; `auto` is now Follow Battery Icon and draws the selected icon style/accent/background directly; `ring` keeps the classic ring. The first screenshot above is the 2.0.0 main panel, the second is the English 2.0.2 Settings Center; more previews below.
 - **Platform:** Windows 11 (primary); Windows 10 is supported in code, with WebView2 Runtime required for the WebView2 panel. Without WebView2/pywebview the app falls back to the legacy Tk panel.
 - **Data source:** local Razer Synapse 4 logs only. This is a **read-only, Razer-only** project today.
 - **Other brands:** **not supported yet.** Logitech, SteelSeries, Corsair, Microsoft, Keychron, generic HID and other non-Razer devices have no adapter and are not claimed to work. The maintainer does not own hardware from these brands, so no untested adapters are shipped. See [Other brands and contributor tooling](#other-brands-and-contributor-tooling) and the [roadmap](docs/open-source/ROADMAP.md).
@@ -32,16 +32,16 @@ In short: **only Razer Synapse 4 local logs are supported right now**. Testing i
 
 The app does not bypass device security, send HID feature reports or other requests to read battery data, or change DPI, polling rate, macros or firmware. It only reads data that Synapse has already written locally.
 
-2.0.2 taskbar battery widgets and how settings apply (offscreen native-DPI render preview): the Obsidian Instrument follows mint / blue / purple / orange / pink immediately. In “follow battery icon” mode, all six icon styles, accent colors and background modes are drawn directly on the taskbar. The classic ring keeps its fixed status palette.
+2.0.2 taskbar battery widgets and how settings apply (offscreen native-DPI render preview): the Obsidian gauge immediately follows the theme accent. Low/critical states use the new violet/magenta-family palettes and are separately selectable. In “follow battery icon” mode all six icon styles, accents and transparent-background modes are drawn directly on the taskbar. The classic ring keeps its fixed status palette.
 
 ![2.0.2 appearance linkage preview: five Obsidian Instrument accents, follow-icon modes and hover cards](docs/screenshots/taskbar-widget-2.0.2-preview.png)
 
-![2.0.2 appearance sheet in follow-battery-icon mode](<docs/screenshots/外观设置-2.0.2-跟随图标.png>)
+![2.0.2 Settings Center Appearance page in follow-battery-icon mode](<docs/screenshots/外观设置-2.0.2-跟随图标.png>)
 
 ## Features
 
-- **Tray icon + optional status-bar/taskbar widget** showing live battery level, with low/critical/full notifications and charging state. The taskbar capsule and hover card use a graphite-glass body, a level-tracking battery glyph, crisp large numerals with an accent-colored percent sign, distinct discharging / charging / low / unknown states, and native rendering from 100%–200% DPI. The default `signature` (Obsidian Instrument) follows the selected accent color; `auto` (follow battery icon) draws the chosen icon style, accent and transparent-background setting directly on the taskbar; `ring` keeps the classic thin ring with its fixed status palette.
-- **Unified, WYSIWYG appearance settings:** clicking “外观” opens a settings sheet inside the same WebView2 window and labels its target as “taskbar widget” or “tray icon”. With the Obsidian Instrument, only the accent choices that actually tint the capsule are shown. Switch to “follow battery icon” to reveal the six icon styles, accents and transparent-background toggle that are then rendered on the taskbar itself. The classic ring hides controls it does not use. In tray-icon mode the same options directly control the visible tray icon. Every save applies immediately; opening “外观设置” from the tray menu lands on the same interface (legacy Tk settings remain only as a fallback without WebView2).
+- **Live battery, tray and taskbar widget:** real-time level, low/critical/full notifications and charging state; the hover card and Obsidian gauge follow the selected theme accent and low/critical palettes. State thresholds are numeric and unchanged (>=50% normal, 20–49% low, <20% critical); color is presentation only and is reinforced with distinct badge shapes and text at each boundary.
+- **Settings Center (WYSIWYG):** click “外观” in the panel or “Open settings…” in the tray to open one in-window sheet with **Appearance / General / Language / About**. Appearance shows only controls effective for the visible target and previews normal, low, critical and charging states live. General manages startup, updates, notifications, fullscreen quiet mode, the Synapse wake guard and preferred device. Language switches Chinese/English immediately. About lists version, author and GitHub. These settings have moved out of the tray right-click menu.
 - **Device panel (WebView2):** large battery ring, estimated remaining runtime with its estimation source, product artwork, six device specs, DPI preset strip (display only), battery-history chart with hover values, usage and drain statistics.
 - **Battery trend:** 24 hours / 7 days / all history, up to 1,000 locally kept points; adaptive axis, smooth area curve and hover crosshair.
 - **Insights:** today / yesterday / 7-day average / previous-week average, daily drain bars, and a by-charge-cycle view (drain, duration, bars).
@@ -97,6 +97,8 @@ archive/    Local old-build archive (git-ignored; not part of the public source 
 ```
 
 The user-facing entry points are `app\razer_tray.py`, `app\web_panel.py`, `app\web\index.html` and `app\assets\`. Architectural and Windows-specific notes live in module docstrings and comments.
+
+More 2.0.2 Settings Center previews: [中文设置中心](<docs/screenshots/外观设置-2.0.2-设置中心-中文.png>) · [General](<docs/screenshots/外观设置-2.0.2-通用.png>) · [Language](<docs/screenshots/外观设置-2.0.2-语言.png>) · [About](<docs/screenshots/外观设置-2.0.2-关于.png>) · [Glacier Blue + Mist Blue English dashboard](<docs/screenshots/主题预览-2.0.2-冰川蓝-烟蓝偏低-English.png>).
 
 ## Privacy & network
 
