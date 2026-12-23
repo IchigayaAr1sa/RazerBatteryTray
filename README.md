@@ -1,482 +1,116 @@
-# 雷蛇鼠标电量托盘（Razer Mouse Battery Tray）
+# RazerBatteryTray
 
-把雷蛇无线鼠标的**实时电量常驻显示在 Windows 任务栏通知区域（状态栏托盘）**的小工具。
+A native-feeling **Windows battery tray and device panel for Razer wireless mice**, powered by the logs Razer Synapse 4 already writes locally. Lightweight Python core, a WebView2 device panel, signed automatic updates, no telemetry.
 
-**支持多只雷蛇鼠标**（自动发现、可切换），本机实测：
-**Razer DeathAdder V4 Pro / 炼狱蝰蛇 V4 专业版（产品号 190）** 与 **Razer Viper V2 Pro / 毒蝰 V2 专业版（产品号 165）**。
+![RazerBatteryTray 2.0.0 device panel](<docs/screenshots/面板截图-2.0.0.png>)
 
-当前版本 **1.7.8**（2026-11-02）。版本变化、每次改动的原因都记在 [`CHANGELOG.md`](CHANGELOG.md)，
-面向用户的中文简版是 [`更新日志.txt`](更新日志.txt)（只列"改了什么"）；托盘右键菜单里也有
-「查看更新日志」直接打开简版；改代码前建议先看一眼详细的 `CHANGELOG.md`。
+> **Unofficial project / 非官方项目.** Not affiliated with, endorsed by or sponsored by Razer Inc. “Razer”, “DeathAdder”, “Synapse” and product imagery belong to their respective owners and are **not** MIT-licensed. See [`NOTICE.md`](NOTICE.md).
 
----
+## Project status
 
-## 安装（发行包）
+- **Current stable: 2.0.0** — the WebView2 device panel shipped as the official 2.0 release.
+- **Platform:** Windows 11 (primary); Windows 10 is supported in code, with WebView2 Runtime required for the new panel. Without WebView2/pywebview the app falls back to the legacy Tk panel.
+- **Data source:** Razer Synapse 4 local logs only. This is a **read-only, Razer-only** project today.
+- **Other brands:** not supported yet. The maintainer does not own non-Razer hardware, so no untested brand adapters are shipped. See [`docs/open-source/ROADMAP.md`](docs/open-source/ROADMAP.md) for the long-term, community-driven direction.
 
-发行包 `RazerBatteryTray-1.7.8.zip` 解压后直接双击 **`安装.cmd`**：
+### Compatibility today
 
-1. 自动判断用**免 Python 的 exe** 还是**Python 脚本**方式安装：
-   * 包里有 `RazerBatteryTray.exe` → 直接用它，**电脑上没装 Python 也能用**；
-     1.7.4 起是**文件夹版**：exe 旁边还有一个 `_internal\`（Python 运行时），两个必须放在一起，
-     只拷 exe 会启动失败；
-   * 没有 exe → 用系统里的 Python（找不到会提示去 python.org 装，并勾选 *Add python.exe to PATH*），
-     缺 Pillow 会自动 `pip install pillow`。
-2. 复制到 `%LOCALAPPDATA%\RazerBatteryTray`（可用环境变量 `RAZER_TRAY_HOME` 改到别处，
-   测试安装时很有用；`RAZER_TRAY_SKIP_RUN=1` 只装不启动）。
-3. 写入当前用户开机自启（`HKCU\…\Run`，同时放一个「启动」文件夹入口，见「开机自启的几个细节」）
-   并立即启动，托盘出现电量图标。
-4. 首次运行时会把图标设为**常驻显示**（Windows 11 的 `NotifyIconSettings.IsPromoted`，
-   等价于手动把它从 `^` 溢出区拖出来），从此不用每次展开溢出区找电量。
+| Device | Status | Notes |
+|---|---|---|
+| Razer DeathAdder V4 Pro / 炼狱蝰蛇 V4 专业版 (product 190) | Primary tested device | Battery, estimated runtime, history, usage, DPI stages, firmware and specs verified; the 2.0.0 WebView2 panel was validated on this mouse. |
+| Razer Viper V2 Pro / 毒蝰 V2 专业版 (product 165) | Recognized in earlier testing | Historical support for compatible Synapse logs; not the primary 2.0.0 UI validation device. |
+| Other Razer models | Best-effort / unknown | May work if Synapse writes similarly structured logs and exposes the same fields; not guaranteed. Please file a device compatibility report. |
+| Logitech, SteelSeries, Corsair, Microsoft, Keychron, generic HID, etc. | Not supported | No adapters implemented or verified. Contributions with real hardware are welcome. |
 
-**卸载**：双击 `卸载.cmd`（安装目录里也有）——停进程 → 删自启项 → 清理通知区域里本程序的图标设置 →
-询问是否删除安装目录（`RAZER_TRAY_PURGE=1` 免询问直接删）。
-脚本会把自身复制到 `%TEMP%` 再执行，所以**从安装目录里运行也能把自己删干净**。
+This tool does not bypass device security, talk to HID feature reports for battery data, or change DPI, polling rate, macros or firmware. Synapse remains the source of truth and must be installed and have run at least once.
 
-**更新到新版本**：不用先卸载——解压新包，再双击里面的 `安装.cmd` 就行。
-脚本会先结束正在运行的程序，然后把程序文件（exe + `_internal\`）**覆盖/同步**到
-`%LOCALAPPDATA%\RazerBatteryTray`；安装目录里的数据文件 `battery_history_<设备>.json`、
-`razer_tray_config.json`、日志、开机自启入口和「固定到通知区」的记录都留在原处
-（**电量历史不会丢，托盘图标也不会移位**），最后重写自启并启动新版。
-装完怎么确认版本：托盘右键菜单「更多 ▸」里有一行「版本 1.7.8」，设备面板页脚也是 `v1.7.8`。
-**1.7.3fix2 及更早的单文件版不能自动更新到文件夹版**：那些版本的更新脚本只会替换单个 exe，
-换不了 `_internal\`，所以第一次升级到 1.7.4 必须手动跑一次 `安装.cmd`（之后就能自动更新了）。
+## Features
 
-**数据位置**：从发行包装的那份，数据固定在 `%LOCALAPPDATA%\RazerBatteryTray`
-（日志、配置、电量历史都在那里）；直接跑源码目录（本仓库）时，数据留在源码目录，
-老的单文件 `battery_history.json` 会在首次运行时自动并进按设备分开的历史文件。
+- **Tray icon + optional taskbar widget** showing live battery level, with low/critical/full notifications and charging state.
+- **Device panel (WebView2):** large battery ring, estimated remaining runtime with the estimation source, product artwork, six device specs, DPI preset strip (display only), smooth battery-history chart with hover values, usage and drain statistics.
+- **Battery trend:** 24 hours / 7 days / all history, up to 1,000 locally kept points; adaptive axis, smooth area curve, hover crosshair.
+- **Insights:** today / yesterday / 7-day average / previous-week average, daily drain bars, and by-charge-cycle view (drain, duration, bars).
+- **Smart charging/discharging estimates** from recent discharge rate blended with learned history; clear labels when data is insufficient or stale.
+- **Signed auto-updates:** Ed25519-signed manifest + SHA-256 verification; onedir PyInstaller build with a rollback-capable applier.
+- **Legacy fallback UI** (`--panel-tk` or config `web_panel: false`) and non-resizable Tk panel retained for machines without WebView2.
+- **Privacy by design:** local processing, no analytics/ads/log upload.
 
----
+Screens and what changed: [`CHANGELOG.md`](CHANGELOG.md) · user-facing Chinese notes: [`更新日志.txt`](更新日志.txt).
 
-## 快速开始
+## Installation
 
-1. 双击 **`启动电量托盘.vbs`** —— 无窗口后台运行，托盘出现电量图标。
-2. **单击（或双击）托盘图标 → 打开「设备面板」**（雷云风格的设备页，见下）。
-3. **开机自启默认已开启**：首次运行会写当前用户的
-   `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` →
-   `"RazerBatteryTray.exe"`（源码版是 `"pythonw.exe" "…\razer_tray.py"`），
-   并在「启动」文件夹放一个 `RazerBatteryTray.vbs` 作为备用入口，下次登录自动出现在托盘。
-   想关掉就在托盘菜单里取消勾选「开机自动启动」，之后程序不会再自动改回来。
-4. 退出：右键托盘图标 → 「退出」。
+### Packaged build (recommended for users)
 
-想带控制台看输出，可双击 `调试运行.cmd`；只想单独看面板界面，可以 `py -3 device_panel.py`。
+Official 2.0.0 binaries are published through the project's signed update channel and GitHub Releases once available. Download/extract the release archive, run `安装.cmd` (Installer), or launch `RazerBatteryTray.exe` directly from the extracted folder. Windows 11 includes WebView2 Runtime; if it is missing on Windows 10, install Microsoft Edge WebView2 Runtime or the app will use its legacy Tk panel.
 
-### 开机自启的几个细节
+Runtime data lives in `%LOCALAPPDATA%\RazerBatteryTray` (history, usage, config, logs). Updating over an existing install keeps that data.
 
-* **只写当前用户**（HKCU），不需要管理员权限，也不动系统级设置。
-* **两个入口（双保险）**：
-  1. `HKCU\…\Run\RazerBatteryTray`（常规做法）；
-  2. 「启动」文件夹里的 `RazerBatteryTray.vbs`（`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\`，
-     用 wscript 静默启动，登录时不会闪黑窗口）。
-* **为什么要有第 2 个入口**：联想电脑管家之类的"启动项优化"会在几秒内把 Run 里的新条目
-  **搬进** `HKCU\…\Run\LenovoDisabled` 并加 `rem|` 前缀（实测：写进去不到 1 秒就查不到了，
-  而且它会把条目按自己的状态反复写回），这样开机就不会启动。放在「启动」文件夹里的 vbs
-  不受影响，所以程序两个都放；运行时如果发现 Run 项被搬走，日志里会写明
-  `Run 项被启动项优化软件搬走了（LenovoDisabled），现在靠「启动」文件夹自启`。
-* **路径自愈**：每次启动都会核对 Run 项里的命令；「启动」文件夹的 vbs 缺失也会补上。
-  如果文件夹搬走或改名，下次启动自动改成新路径（前提是自启开关还开着）。
-* **解除任务管理器里的"禁用"**：如果在「设置 → 应用 → 启动」里把它禁用过，
-  首次开启自启时会顺手清掉 `StartupApproved` 里的禁用标记。
-* **单实例**：命名互斥体保证开机自启 + 手动双击同时发生也只出一个托盘图标
-  （所以两个自启入口不会开出两个图标）。
-* 开关状态记在 `.razer_tray_autostart` 标记文件里 —— 你在菜单里关掉后程序不再自动打开
-  （删掉该文件即可恢复"首次运行默认开启"的行为），关闭时会同时删掉 Run 项和启动文件夹里的 vbs。
+### From source
 
-## 多设备支持
-
-* **自动发现**：扫描 Synapse 日志目录里所有 `products_<产品号>_mw {GUID}.log`（UI 日志、manifest 排除在外），
-  按产品号分组，每组挑最近有读数的那个文件解析出名称、序列号、电量、固件。发现结果缓存 15 秒。
-* **显示哪一只**：默认「自动」= 最近有数据的设备；右键菜单里 **「设备：…」子菜单**可以指定固定显示某一只
-  （每项标出电量、序列号后四位、类型），选择记在配置文件的 `"device"` 字段里。
-* **数据分开存**：电量历史按设备分开写 `battery_history_<产品号>.json`，曲线不会互相污染。
-  老版本的单文件 `battery_history.json` 会在首次运行时并入当前设备的历史文件（原文件改名 `.migrated` 留档）。
-* **面板跟着设备走**：标题 / 型号 / 固件 / DPI 档位 / 产品图都按当前设备重新解析。
-* 加一只新鼠标：只要 **Synapse 4 认得出它**（能显示电量），本程序就能读到 —— 不需要改代码。
-  可以用 `py -3 razer_tray.py --devices` 看当前发现了哪些设备。
-* 已知坑：日志**文件名里的产品号**才是真的（CDN、产品图都按它取）；文件内部 JSON 里的 `productId`
-  偶尔与文件名不一致（例如毒蝰 V2 专业版：文件名 165、JSON 里写 166，用 166 去取产品图会 404）。
-
-## 任务栏电量小组件（1.5 起）
-
-不用展开托盘也能看到电量：**贴在通知区域（托盘图标那一排）左侧**的小组件，只显示一个圆环 + 百分比，
-背景透明，不挡任务栏上的图标。
-
-* **圆环就是电量条**：从 12 点方向顺时针填充，颜色跟着电量走（充足薄荷绿 / 中等柔琥珀 / 偏低柔橙 / 告急柔红），
-  **充电时位置不变、颜色换成天蓝**，一眼能看出"在充"还是"在放"。
-* **鼠标移上去**才出现一块浅色交互框（平时完全透明）和一张卡片：设备名 / 电量 / 状态 / 预计充满或可用 / 数据时间。
-* **单击**打开设备面板，**右键**弹出和托盘图标一样的菜单（打开面板 / 刷新 / 切设备 / 提醒开关 / 更多 / 退出）。
-* 全屏游戏或视频时自动隐藏，退出全屏自动回来；任务栏隐藏（自动隐藏）时也一起隐藏。
-* **新版和旧版二选一**：托盘右键「更多 ▸ 状态栏样式」里选「托盘图标（旧版）」或「任务栏小组件（新版）」，
-  同一时刻只会有一种，不会再出现两份 Tk 窗口互相干扰的问题（1.5.1 起面板改为独立子进程，两种样式下都能正常打开）。
-* **小组件里的图标可换**：「外观设置 → 任务栏小组件」里选「细圆环」（默认，本程序自己的设计）
-  或「跟随图标样式」（跟托盘图标用同一套画法）；「轻量数字」样式下不重复画图标，因为旁边已经有百分比了。
-
-## 外观设置（1.7.8 起）
-
-托盘图标和小组件的长相都在**一个窗口**里改：托盘右键「更多 ▸ 状态栏样式 ▸ 外观设置…」，
-或者设备面板右上角的「外观」按钮，也可以直接 `py -3 razer_tray.py --settings`。
-改完立即生效，不用重启托盘（托盘每轮轮询都会检查配置文件的修改时间）。
-
-* **六种样式**：环形刻度 / 柔角方块 / 横向胶囊 / 经典电池 / 轻量数字 / 多电量迷你。
-  参考了同类软件 MouseDock 的样式思路（它的尺寸参数是反编译它的 `icon_styles` 拿到的），
-  但它那套是给 64–96px 的桌面浮窗设计的，直接压到 20px 托盘里会糊成一团，
-  所以 30px 以下走**紧凑分支**：线加粗、数字放大、装饰砍掉。
-* **五种配色**：薄荷 / 浅蓝 / 藕紫 / 杏橙 / 蜜桃；电量 ≤20% 一律转红（`#ff687d`），充电时换充电色。
-* **透明底**：默认只画线条和数字、不垫底色；墨色跟着任务栏明暗自动切换
-  （深色任务栏画亮色、浅色任务栏画深色）。
-* **多电量迷你**是为"好几种设备同时看"准备的 2×2 宫格，只接一只鼠标时只有一格有内容。
-* 注意：托盘格子的大小是 Windows 定的（100% 缩放 16px、125% 缩放 20px、150% 缩放 24px），
-  程序按 `AppliedDPI` 换算成真实像素后 1:1 绘制，不会被系统二次放大；但再大也大不过这个格子。
-
-实现方式（和 OmniHID 那种任务栏电量条同思路）：无边框、不可激活、置顶的透明窗口，
-贴在 `Shell_TrayWnd` 通知区域的左边；没有用 `SetWinEventHook` 那套事件钩子，
-而是每 2 秒重新对一次位置，并检测前台窗口是否整屏来自动隐藏（实现简单，也够稳）。
-
-## 设备面板（类雷云页面）
-
-单击/双击托盘图标打开，风格对齐 Razer Synapse 4 的设备页：
-
-* **电量圆环 + 产品图**（同一张卡片内）：左边是圆环，大号百分比 + 状态
-  （充电中 / 已充满 / 放电中 / 未连接），充电时圆环旁有闪电；右边是**本机鼠标的产品图**
-  （透明底，来自 Razer 官方 CDN 的 DeathAdder V4 Pro 图），不画边框、只在后面垫一层柔光，
-  让它融进深色卡片；下方显示这条数据的时间戳。
-  圆环颜色随电量变化（≥50% 绿、20~49% 橙、<20% 红）。
-* **设备信息**：型号、固件版本、DPI 范围、DPI 步进（含 X/Y 是否独立）、当前配置、连接方式、
-  **报告率**（雷云里的设置值，单独扫日志取的，不是实测值）、
-  **预计可用**（用最近整段放电速率拟合估算剩余时间，数据不足显示「数据不足」）。
-* **DPI 灵敏度阶段**：当前配置的 5 档 DPI，活动档位高亮描边，未启用的档位标注「未启用」；
-  右上角显示「当前第 N 档 · 共 M 档 · 档位更新 HH:MM:SS」。
-  **切换档位能实时同步**：Synapse 切换档位时不会重写设备快照行，而是写独立的
-  `MW_SET_PERFORMANCE_TO_UI {"active":N}` / `dpiActiveStage:N` 行，
-  所以面板除了设备快照，还会单独解析这些行（谁的时间戳更新用谁），每 3 秒重读一次。
-* **电量记录曲线**：可切换 **24 小时 / 7 天 / 全部** 三个时间范围，
-  右上角显示该范围内的记录点数与最高/最低值；**鼠标在曲线上移动会显示对应点的时刻与电量**
-  （竖虚线 + 高亮点 + 数值标签）；记录点太多时自动抽稀，避免画布元素过载。
-  首次运行会**从历史日志里补出已有记录点**，所以曲线一打开就有内容；
-  之后电量每变化一次就记一个点，存到 `battery_history.json`。
-* 右上角「刷新」「打开 Synapse」两个按钮；面板每 1.5 秒自动刷新，重复点击托盘图标会把已开的面板置顶。
-
-界面用 Tkinter 画布手绘 + Pillow 画产品图（无其它依赖），并且做了 **DPI 感知**：
-布局坐标按屏幕缩放比例放大、字号按磅值交给 Tk 缩放，
-所以在 125% / 150% 缩放的屏幕上文字依然清晰，不会被系统位图拉伸糊掉。
-
-**文字自动适配（不会出框）**：所有长度会变的文字（设备名、设备信息值、DPI 档位、
-状态文字、数据时间、页脚来源）都先用 `tkfont.measure()` 量宽度，放不下就逐磅缩小字号，
-再放不下才截断加省略号；右上角状态胶囊的宽度也是**量出来的**（`左内边距 + 文字宽 + 右内边距`），
-不再用「字数 × 固定值」估算（那个公式让"已连接"溢出过 22px）；
-DPI 卡片宽度按 5 等分动态计算，不写死像素。
-
-`py -3 device_panel.py --check` 可跑布局自检，列出所有越出卡片边界的文字
-（**水平和垂直都查**，另外还会检查状态胶囊有没有压到右上角按钮）——
-之前只查了水平，导致「数据时间」那行画到了卡片下边框外面，已修。
-
-## 还能用多久（预计可用）怎么算的
-
-面板里的「预计可用」不是拍脑袋，而是**拟合真实放电曲线 + 记住这只鼠标的历史速率**：
-
-1. 取「最近一次充满以来、电量只降不升」的连续记录段（最长回溯 7 天，中间插过电就断开）；
-2. 对 (时间, 电量) 做**最小二乘直线拟合**，斜率 = 平均放电速率（%/小时）；
-3. 剩余时间 = 当前电量 ÷ 速率（超过 30 天显示「30 天以上」）；
-4. 依据写在旁边，例如 `按 0.44%/小时平均（近 43 小时 20 个点、共掉 19%）`，
-   样本不够时追加「样本少，仅供参考」。
-
-**续航学习（1.4 起）**：每段放电结束后，把那段拟合出的速率按"掉电百分点"加权平均，
-存进 `razer_tray_rates.json`（按设备分开），下一次判断时按样本量融合：
-
-* 本次放电掉得够多 → **短期为主、历史为辅**（两者按掉电百分点加权），数字不会因为
-  刚拔线只有 1% 数据就乱跳；
-* 本次放电还太短、拟合不出来 → **直接用历史平均**外推，界面注明`（按历史平均）`，
-  不再是冷冰冰的「数据不足」；
-* 累计权重封顶（150 个百分点），旧数据会慢慢淡出，所以电池老化后速率能自己跟上；
-* 菜单「更多 ▸ 重置续航学习数据」可以清空重学，命令行 `--rates` 看学到了什么、`--reset-rates` 清空。
-
-**为什么"掉一格电就少好几个小时"其实是正常的**：估算本来就是 `电量 ÷ 速率`，
-速率 0.44%/小时时掉 1% 就意味着少 `1 ÷ 0.44 ≈ 2.3 小时`。真正的毛病是**速率自己在跳** ——
-之前那版用「12 小时窗口 + 首尾相减」：电量是整数百分比，最新一个点对速率的影响是
-`1/掉电幅度` 量级，再加上窗口滑动，实测出现过
-`3 天 → 20 天 → 21 天 → 11 天 → 45 小时 → 29 天 4 小时` 的乱跳。
-换成整段拟合后同一段数据是平滑单调的：`12 天 15 小时 → 4 天 22 小时`（速率 0.25 → 0.44 %/小时）。
-
-拟合用的是**平均速率**，反映"这段时间的综合使用强度"：刚打完一小时高强度游戏，
-数字不会立刻暴跌，而是随整段速率缓慢变化（想要「按当前强度还能用多久」的即时值，
-得用曲线页面里最近几十分钟的斜率，那个噪声大得多）。
-
-## 实时报告率能读吗
-
-* **设置值**能读：面板「报告率」行显示 `2000 Hz`。它来自这些日志行：
-  `MW_UPDATE_POLLING_RATE_LOCALSTORAGE_ACTION_DEVICE {"value":{"params":{"pollingRate":2000}}}`
-  （老会话日志里还有 `"pollingRateWireless":2000,"lowPowerMode":30,
-  "inGamePollingRate":{"state":…,"wired":1000,"wireless":2000}`）。
-  报告率**不在设备快照里**，所以是 `scan_polling()` 单独扫日志尾部 1MB 取的，带 60 秒缓存。
-* **实时值**只能实测，两条路：
-  * 托盘菜单 →「测量实时上报率（移动鼠标 3 秒）」（结果同时写进 `razer_tray.log`）；
-  * 双击 `测量报告率.cmd`（3 秒倒数后测 5 秒）。
-* 实测原理是两条**互相独立**的观测，工具两个都给：
-  1. **光标更新间隔（这条才是真实交付率，以它为准）**：鼠标每发一次报文，光标就按报文里的
-     位移更新一次位置，所以「相邻两次光标位置变化的时间间隔」就是链路真实的报文间隔。
-     本机实测（2.4G 无线、设置 2000 Hz、移动鼠标时）：中位间隔 **0.88 ms ≈ 1136 Hz**，
-     其中 20% 落在 0.4~0.6 ms（≈2000 Hz）、11% 低于 0.4 ms（≈2500 Hz 以上）。
-  2. **`WM_INPUT` 消息条数（会被合并，只能当下界）**：同一时段只数到 **35 条/秒**，
-     单条报文平均位移 8.3 像素 —— 跟第 1 条差了 30 倍，纯粹是 Windows 合并的锅。
-* 前提：**鼠标静止时不发报文**（不动就没有上报，实测静止时只有零星几十条/秒），
-  所以测量期间要**持续快速移动**；没动的话工具直接说「鼠标没动」而不是报 0 Hz。
-* 我做的合成鼠标自测（`SendInput` 注入）**不可信，结论已作废**：注入 8933 次移动只形成
-  7 条报文，Windows 对合成输入的合并远比真实鼠标激进。所以真实数值只能用你的手测。
-
-## 提醒与通知（不会打断游戏）
-
-托盘图标之外，程序会在几种关键时刻发一条 **Windows 托盘通知**：
-
-| 时机 | 内容 |
-| --- | --- |
-| 电量 ≤ 20% | 「鼠标电量偏低 —— 剩余 20%」 |
-| 电量 ≤ 10% | 「鼠标电量严重不足 —— 只剩 9%，建议现在充电」 |
-| 插上 / 拔掉电源线 | 「已插上电源线 / 已拔掉电源线」 |
-| 充满（100% 且不再充电） | 「鼠标已充满 —— 可以拔线了」 |
-
-设计上刻意做得**不打扰**：
-
-* **不抢焦点、不暂停游戏**：用的是托盘气泡/系统通知，不会激活窗口、不会 Alt-Tab。
-* **通知本身静音**：pystray 默认不设置 `dwInfoFlags`（默认 0，是否出声随系统版本而异），
-  这里改成强制带 `NIIF_NOSOUND`，就算弹出来也不会"叮"一声。
-* **全屏/勿扰自动静音**（发通知前判断，命中任一条就**完全不弹**，只在
-  `razer_tray.log` 写一行「通知被抑制（原因）」）：
-  * **独占全屏（D3D fullscreen）/ 演示模式 / 系统繁忙 / 勿扰·专注助手** →
-    问系统 `SHQueryUserNotificationState` 即可。
-  * **无边框全屏（窗口化全屏）** → **系统不会把它当成游戏**，`SHQueryUserNotificationState`
-    返回的仍是"可以通知"，所以必须自己判断：取**前台窗口的 DWM 可见边框**
-    （已去掉阴影、标题栏外沿），看它是否**正好等于所在显示器的完整矩形**。
-    普通最大化窗口的可见边框会被任务栏和边框"内缩"，因此不会误判成全屏。
-    对 DPI 不感知的调用者还有一条兜底：用 `GetWindowRect`（与 `GetMonitorInfo` 同一坐标系）
-    判断并排除 `IsZoomed` 的最大化窗口。
-  * 桌面/任务栏/开始菜单等外壳窗口、以及本程序自己的面板都会被排除。
-* **不重复轰炸**：同一个阈值只在"跨过"时提醒一次；电量回升到阈值以上（或重新充电）后才重新武装。
-  实测序列 `55→21→20→19→12→9→8→55→20→10` 只会发出 4 条通知（20%、9%、回升后的 20%、10%）。
-* **可以整体关掉**：托盘菜单里「低电量提醒」勾选框；「游戏时静音（全屏/无边框）」单独控制静音判断；
-  阈值写在 `razer_tray_config.json`（`warn_level` / `critical_level` / `notify_on_full` /
-  `quiet_in_fullscreen`），改完重启程序生效。
-
-**怎么自己验证"打游戏时不打扰"**：
-
-1. 进入你的无边框全屏游戏；
-2. 双击 `测试提醒.cmd`（或托盘菜单「发送测试提醒」）；
-3. 没弹窗 + `razer_tray.log` 末尾出现
-   `测试通知：静音判断 = 无边框全屏` 和 `通知被抑制（无边框全屏）` → 说明抑制生效；
-   如果弹了，日志会写 `静音判断 = 不静音`，把当时的游戏/窗口情况告诉我即可继续调。
-
-> 踩过的两个坑（都写在代码注释里）：
-> ① `SHQueryUserNotificationState` 只认独占全屏，无边框全屏完全不管；
-> ② DWM 返回**物理像素**、而 DPI 不感知的进程里 `GetMonitorInfo` 返回**虚拟像素**（125% 下差 1.25 倍），
-> 两个坐标系直接比较永远不相等 —— 所以托盘程序在创建任何窗口之前就开启 DPI 感知，
-> 并且在比较时用同一窗口的两个矩形求出缩放系数做换算。
-
-> 就算通知被抑制，状态也不会丢：托盘图标仍会按电量变色（≥50% 绿 / 20~49% 橙 / <20% 红），
-> 窗口化或无边框游戏下看一眼任务栏就知道。
-
-## 电源状态是"事件驱动"的
-
-插拔电源线不会等 Synapse 那 40 秒轮询 —— 日志里的
-`BATTERY_CHANGE_EVENT`（`eventId:49`）会立刻带上
-`batteryLevel` / `chargingStatusDesc` / **`powerSourceStatusDesc`**
-（`EXTERNAL_POWER_CONNECTED` / `EXTERNAL_POWER_REMOVED`）。
-程序把它也作为数据源：插上线的那一刻图标就会跟着变，
-所以现在能区分「充电中 / 已插电（未充电）/ 已充满（未充电）/ 放电中」四种状态。
-
-### 产品图
-`assets/razer_deathadder_v4_pro.png`（178×353，透明底）由
-`tools_prepare_mouse_image.py` 从 Razer 官方 CDN 的 dashboard 产品图生成：
-日志里能拿到产品的图片地址（`https://apps.razer.com/synapse/products/190/ui/...`），
-源图自带 alpha（白色只是透明像素的 RGB），脚本直接用它裁掉空白边。
-换鼠标的话，把新的产品图丢进 `assets/` 覆盖同名文件即可；图片缺失时面板只是不画图，不影响其它显示。
-
-## 内存 / CPU 占用
-
-单进程运行（面板是托盘程序里的一个线程，不会再起进程），实测数据：
-
-| 状态 | 工作集 | 私有提交 | 线程 | CPU |
-| --- | --- | --- | --- | --- |
-| 托盘常驻（面板关闭） | ≈ 32 MB | ≈ 21 MB | 6 | 几分钟累计 < 1 秒 |
-| 打开设备面板 | ≈ 44 MB | ≈ 25 MB | 8 | 面板刷新每 1.5 秒一次，可忽略 |
-| 单独跑一个 Python + Tk 面板做对照 | 开面板 +10.4 MB / 关面板后不归还，但反复开关 4 轮稳定在 +3.8 MB，无持续增长 |
-
-日志解析只在文件 `mtime/size` 变化时才真正读盘（5 秒轮询一次），
-所以空闲时不产生额外分配。想复现这组数字：`py -3 mem_test.py`。
-
-### 依赖（本机已安装好）
+Requirements: Windows 10/11 x64, Python 3.13, Razer Synapse 4, internet access only for `pip` and optional product-art/update checks.
 
 ```powershell
-py -3 -m pip install pystray pillow hidapi
+py -3 -m pip install -r requirements.txt
+py -3 app\razer_tray.py --devices   # confirm Synapse logs and devices are discovered
+py -3 app\razer_tray.py             # start tray app
 ```
 
-> `hidapi` 只在早期探测阶段用到，主程序运行时并不需要，可不装。
+Use the tray icon's left-click to open the device panel. While developing, `py -3 app\web_panel.py` prints a one-shot state snapshot (without writing mouse settings).
 
----
+## Build from source
 
-## 托盘图标说明
-
-| 图标 | 含义 |
-| --- | --- |
-| 绿色 + 数字 | 电量 ≥ 50% |
-| 橙色 + 数字 | 电量 20% ~ 49% |
-| 红色 + 数字 | 电量 < 20% |
-| 灰色 `--` | 未读到数据 / 设备已关闭 |
-| 黄色外圈 | 正在充电（数字仍然是确切电量） |
-
-鼠标悬停在图标上会显示（充电时带"还要多久充满"）：
-`雷蛇无线鼠标电量：36% · 充电中（约 1 小时 4 分后充满）（Razer 炼狱蝰蛇 V4 专业版 · 数据 15:18）`
-放电时：`雷蛇无线鼠标电量：87% · 约 3 天 17 小时（…）`。
-右键菜单一级只放常用的：打开设备面板、当前电量 / 状态 / 数据时间、预计可用 / 预计充满、
-立即刷新、**设备：…**（子菜单，切换显示哪一只）、低电量提醒、开机自动启动、**更多 ▸**、退出。
-二级菜单「更多」里是提醒细节与工具：游戏时静音、发送测试提醒、测量实时上报率、固定到任务栏、
-打开 Synapse / 数据目录 / 运行日志 / 配置文件、查看更新日志、版本号。
-
-> 2026-10-02 精简过一次菜单：一级菜单原来有 19 项，翻起来太长（用户反馈"太多太臃肿"）。
-> 现在一级 10 项（含 3 行只读信息）、其余 10 项收进「更多」二级菜单；同时去掉了一级里重复的
-> 「设备面板（双击图标）」（「打开设备面板」本身就是双击默认项）。
-
-> 2026-09-30 改过一版充电画法。旧版是"黄色闪电直接画在数字上 + 充电时底色一律绿色"：
-> 托盘图标实际只有 16~20 像素，闪电会把最后一位数字糊掉，而且 12% 充电和 92% 充电看着
-> 一样绿，只能靠悬停看数字（用户反馈"充电的时候不太能确定现在具体多少电"）。
-> 现在数字始终用完整字号，颜色始终反映真实电量，充电只用一个**外圈黄边**表示，不占数字面积；
-> 充电速率能从日志拟合出来时，悬停提示还会补一句"约 X 后充满"（`estimate_charge()`）。
-
-> 首次运行会自动把本程序的图标从「隐藏的图标」溢出区固定到任务栏
-> （只改写 `HKCU\Control Panel\NotifyIconSettings` 下属于本程序的 `IsPromoted`，
-> 不碰其它程序）。以后若手动取消固定，程序不会再擅自改回来；
-> 需要时可用右键菜单「固定到任务栏（取消隐藏）」恢复。
-
----
-
-## 原理（为什么不用常见的 HID 报文方案）
-
-网上常见的「读雷蛇鼠标电量」做法是给 `/dev/hidraw` 或 HID 设备发
-`0x1F 0x07 0x80` 报文，从 90 字节的 **feature report** 里取电量。
-在本机（DeathAdder V4 Pro）实测**行不通**：接收器的所有 10 个 HID 集合
-`FeatureReportByteLength = 0`、`OutputReportByteLength = 0`，
-`HidD_GetFeature` 一律失败（已用 ctypes 直接调用 Windows HID API 验证，
-见 `hid_caps.py` / `hid_desc.py`）。新款雷蛇设备把控制协议交给了
-Synapse 4 的自带驱动（`RzCommon.sys` / `RzDev_00be.sys` + `RZCONTROL` 设备），
-并且没有公开的 IOCTL 文档。
-
-好消息是：**Synapse 4 引擎自己会轮询设备电量，并把结果写进本地日志**：
-
-```
-%LOCALAPPDATA%\Razer\RazerAppEngine\User Data\Logs\products_190_mw {GUID}.log
-```
-
-日志里每秒都可能追加内容，出现形如下面的记录（电量变化时刷新，通常 1 分钟内）：
-
-```json
-"powerStatus":{"chargingStatus":"Charging","level":87}
-```
-
-本程序用后台线程**只读取日志尾部并按修改时间缓存**，
-解析出时间戳最新的 `powerStatus`，转换为托盘图标与提示文字；
-电量变化时会立刻反映到图标上（轮询间隔 5 秒）。
-
-设备页日志里的电量**更新偏慢**（实测变化后 30~60 秒才落盘），
-而 Synapse 的托盘/桌面小组件日志（`systray*.log`、`dashboard*.log`）里是同一份设备 JSON
-且约每 40 秒刷新一次 —— 所以程序同时读这几类日志，按读数时间戳取最新的那条，
-保证和雷云小组件显示的百分比一致。
-
-### 已处理的边界情况
-
-* **多数据源取最新**：同样一份设备 JSON，Synapse 会同时写进几个日志：
-  设备页日志 `products_<pid>_mw*.log`、托盘日志 `systray*.log`、桌面小组件日志 `dashboard*.log`。
-  实测**设备页日志偏慢**（电量变化后 30~60 秒才写），而托盘/小组件日志约每 40 秒写一次，
-  所以程序会把这几类日志都读一遍，按「读数时间戳最新」取用
-  （辅助日志按 `productId` 过滤，避免串到别的设备）。
-  这样显示值和雷云自己小组件里的百分比是对得上的；托盘悬浮提示和面板里都会标出这条数据的采集时间。
-* **日志文件轮转 / Synapse 重启改名** → 自动扫描目录中最新 8 个 `products_*_mw*.log`。
-* **同一鼠标存在多个会话文件**：无线接收器是一个容器 GUID，
-  插线充电时是另一个容器 GUID（文件名形如 `products_190_mw {GUID}4.log`）。
-  程序只认「**当前正在被写入**（修改时间最新）的那个文件」，
-  再在文件里向前回看找最近一条有效电量 ——
-  否则拔线后，旧的充电会话文件里那条过期的 `"Charging"` 会被误当成最新状态
-  （v1 的 bug，已修复）。
-* **只按 productId 分组**：目录里还有其它雷蛇设备的日志（如 PID 165），
-  程序跟随最近活跃的那个 productId，不会串到别的设备上。
-* **占位记录要忽略**：日志里大量出现
-  `"hasBattery":true,"powerStatus":{"chargingStatus":0,"level":0}`，
-  状态是**数字 0** 而不是字符串，这是页面初始化的空值，不能当成 0% 或充电。
-  解析器要求 `chargingStatus` 必须是字符串（`Charging` / `NoCharge_BatteryFull` / `off`），
-  否则跳过。
-* **JSON 可能被转义**：同一份日志里既有 `"powerStatus":{...}` 也有
-  `\"powerStatus\":{\"chargingStatus\":\"Charging\"...}`，正则对两种写法都兼容。
-* **日志文件很能写**：单个文件能涨到 5MB，十几分钟就轮转一次，
-  所以采用「从文件末尾向前 256KB 分块回看、找到就停」的方式，
-  而不是固定只读尾部 512KB（v1 的 bug：聊天记录把电量记录挤出窗口后就读不到了）。
-* `chargingStatus` 取值 `Charging` / `NoCharge_BatteryFull` / `off`
-  → 分别映射为「充电中 / 已充满（未充电）/ 设备已关闭」。
-  注意 `NoCharge_BatteryFull` 里也含 `charge`，代码里做了特判。
-* 设备休眠、接收器掉线 → 显示灰色 `--` 与「设备已关闭 / 未连接」。
-* 重复启动（开机自启 + 手动双击）→ 命名互斥体保证只有一个托盘图标。
-* 悬浮提示与右键菜单里都会显示**这条数据的采集时间**，
-  电量长时间不变时（比如一直 100%），刷新时间看起来"不新"是正常的。
-
----
-
-## 已知限制
-
-* **必须安装并运行 Razer Synapse 4**。电量数据由它采集；
-  Synapse 完全退出后，程序会继续显示最后一次读到的数值（数据时间可在右键菜单查看），
-  不会自己直连设备 —— 原因见上面的原理说明。
-* 数据粒度是 Synapse 的刷新节奏，通常 1 分钟内，不是每秒级。
-* 新装的托盘图标可能被 Windows 收进「隐藏的图标」溢出区（任务栏那个 `^`），
-  把它拖到任务栏上即可常驻显示。
-
----
-
-## 文件清单
-
-| 文件 | 作用 |
-| --- | --- |
-| `razer_tray.py` | 主程序：多设备发现 + 日志解析 + 托盘图标 + 菜单 + 电量历史 |
-| `device_panel.py` | 雷云风格的设备面板（Tkinter 画布手绘，DPI 感知，按设备取产品图） |
-| `安装.cmd` / `卸载.cmd` | 发行包里的安装 / 卸载脚本（exe 免 Python 模式 + Python 脚本模式） |
-| `build_release.py` | 打发行包：装文件 + `先读我.txt` → `dist/RazerBatteryTray-<版本>.zip` |
-| `CHANGELOG.md` | 更新日志：每个版本改了什么、为什么改（版本号只在 `razer_tray.py` 的 `APP_VERSION` 里改一处） |
-| `更新日志.txt` | 更新日志的中文简版：只列每个版本改了什么，随发行包发给用户（菜单「查看更新日志」优先打开它） |
-| `assets/165.png`、`assets/razer_deathadder_v4_pro.png` | 面板里的鼠标产品图（透明底；面板按 `<产品号>.png` 找，缺了就用 `razer_deathadder_v4_pro.png` 兜底，所以 190 不需要单独的 190.png） |
-| `tools_fetch_product_image.py` | 从 Razer CDN 下载指定产品号的产品图（`--list` 看本地缺哪张） |
-| `tools_prepare_mouse_image.py` | 把 Razer CDN 产品图处理成透明 PNG 的小工具 |
-| `tools_make_app_icon.py` | 生成**程序图标**（深底 + 雷蛇绿电池剪影 + 白闪电），出多尺寸 `assets/app_icon.ico` 和候选对照表 `应用图标候选.png`（`--variant B/C/D` 换方案） |
-| `assets/app_icon.ico` | 程序图标本体：`pyinstaller --icon` 嵌进 exe，设备面板窗口标题栏也加载它 |
-| `启动电量托盘.vbs` | 无窗口启动（推荐，双击即用） |
-| `调试运行.cmd` | 带控制台启动，方便看报错 |
-| `测试提醒.cmd` | 触发一条测试提醒，用来验证全屏/无边框游戏里是否会被打扰 |
-| `report_rate.py` | 实测实时回报率（Raw Input + 光标更新间隔），托盘菜单也调用它 |
-| `测量报告率.cmd` | 双击即测 5 秒实时回报率 |
-| `report_rate_hist.py` | 报告率诊断：打印「光标更新间隔」的分布直方图，看真实间隔落在哪些档 |
-| `razer_tray.log` | 运行日志（图标变化、读数时间、发现设备、面板 DPI、异常都记在这里） |
-| `razer_tray_config.json` | 配置：提醒开关、阈值、当前设备、历史是否按设备分开 |
-| `battery_history_<产品号>.json` | 电量历史点（面板曲线用，按设备分开） |
-| `preview_icons.png` / `tray_screenshot.png` / `panel_screenshot.png` | 图标预览、托盘效果、面板效果截图 |
-| `hid_caps.py` / `hid_desc.py` / `probe_battery.py` / `sniff_input.py` | 逆向探测脚本，证明 HID feature report 方案对本设备无效，留作参考 |
-| `probe_rate.py` / `probe_rate_raw.py` | 报告率摸底：前者证明 HID 输入集合被系统独占读不到，后者用 Raw Input 数报文 |
-| `inspect_powerstatus.py` / `inspect_deviceline.py` | 打印日志里电量记录、设备 JSON 的原始片段，排查数据源用 |
-| `mem_test.py` | 分阶段实测内存占用 + 面板反复开关的泄漏检查 |
-| `capture_window.ps1` / `list_windows.ps1` / `click_tray_real.ps1` | 开发验证脚本：按 PID 抓窗口、列窗口、按图标调色板定位并**真点一下**托盘图标（`click_tray.ps1` 的 PostMessage 版已被证明不可靠，留作反面参考） |
-
-> 改了 `device_panel.py` 之后要**重启托盘程序**才生效 —— 面板模块是第一次打开时
-> import 进托盘进程的，已经运行中的进程里仍是旧模块（Python 的 `sys.modules` 缓存）。
-
-## 命令行参数
+Dependencies are pinned in [`requirements.txt`](requirements.txt). Build the onedir executable, refresh the release folder/zip and verify the packaged exe is fresh:
 
 ```powershell
-py -3 razer_tray.py            # 启动托盘程序（全部发现到的设备里自动挑有数据的那只）
-py -3 razer_tray.py --once     # 读一次并打印（自检 / 脚本调用）
-py -3 razer_tray.py --devices  # 列出发现到的所有雷蛇设备（* 标出当前显示的那只）
-py -3 razer_tray.py --data-dir # 打印数据目录（日志、配置、历史放哪儿）
-py -3 razer_tray.py --preview  # 生成图标预览图
-py -3 device_panel.py          # 单独打开设备面板（调试界面用）
-py -3 device_panel.py --check  # 布局自检：打印所有越出卡片边界的文字
-py -3 report_rate.py 5         # 实测 5 秒实时回报率（期间要移动鼠标）
-py -3 report_rate_hist.py 6    # 打印光标更新间隔的分布直方图（看真实间隔档位）
-py -3 tools_fetch_product_image.py --list   # 看发现到的设备各缺不缺产品图
-py -3 tools_fetch_product_image.py 165      # 下载指定产品号的产品图
-py -3 build_release.py         # 打发行包到 dist/（--no-zip 只出目录）
-py -3 mem_test.py              # 实测内存占用
+tools\tools_release.cmd              # PyInstaller → build_release → freshness check; no upload
+tools\tools_release.cmd install      # additionally install on this machine
 ```
 
-环境变量：`RAZER_TRAY_DATA`（数据目录）、`RAZER_LOG_DIR`（Synapse 日志目录）、
-`RAZER_TRAY_HOME`（安装脚本的目标目录）、`RAZER_TRAY_SKIP_RUN` / `RAZER_TRAY_PURGE`（安装/卸载脚本用）。
+Outputs stay in `dist/`: `RazerBatteryTray\` (PyInstaller build), `RazerBatteryTray-<ver>\` and `.zip`. Signing/publishing (`tools_publish_update.py`) requires private keys that are intentionally not in this repository; forks must generate their own key pair and change the update URL/public key. See [`docs/open-source/ROADMAP.md`](docs/open-source/ROADMAP.md) and source docstrings.
+
+## Project layout
+
+```text
+app/        Python runtime source, assets/, web/ (HTML/CSS/JS panel), PyInstaller spec, installer scripts
+tools/      Build, install, manifest signing and release publishing pipeline
+dev/        Diagnostics and development utilities (not required at runtime)
+docs/       Screenshots, legal/open-source notes, roadmap, historical documents
+dist/       Current release artifacts (git-ignored)
+keys/       Credentials and signing private key (git-ignored, never shipped)
+archive/    Local old-build archive (git-ignored; not part of the public source tree)
+```
+
+The user-facing entry points are `app\razer_tray.py`, `app\web_panel.py`, `app\web\index.html`, `app\assets\`. Architectural and Windows-specific notes live in module docstrings and comments.
+
+## Privacy & network
+
+- Battery readings, profiles, usage counters and history come from local Synapse 4 logs and are processed locally in `%LOCALAPPDATA%\RazerBatteryTray`.
+- No telemetry, account system, analytics, ads or log upload is included.
+- Optional network activity in an official packaged build: (1) fetching a missing device picture from Razer's public product image CDN (cached locally, skipped after recent failures); (2) automatic update checks against the configured signed manifest URL and downloading an update only after a newer signed version exists; (3) opening Razer Synapse when you click the button, which is a system application launch.
+- Forks/builds for other audiences should change `update_url` and the embedded update public key. No user mouse settings are ever modified.
+
+## Contributing & security
+
+- Read [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md) before a pull request; use the device compatibility issue template if you own hardware from another brand.
+- Please report vulnerabilities privately as described in [`.github/SECURITY.md`](.github/SECURITY.md). Never post tokens, OSS credentials, signing keys, serial numbers or unredacted personal logs.
+- Community expectations: be constructive, evidence-based and honest about what hardware/firmware you tested.
+
+## License & notices
+
+- Original source code and original documentation: **MIT License**, see [`LICENSE`](LICENSE).
+- Non-affiliation, trademarks, third-party product art/screenshots, privacy and warranty disclaimers: [`NOTICE.md`](NOTICE.md).
+- Dependency inventory and license identifiers: [`docs/open-source/THIRD_PARTY_NOTICES.md`](docs/open-source/THIRD_PARTY_NOTICES.md).
+- Roadmap incl. multi-brand boundary: [`docs/open-source/ROADMAP.md`](docs/open-source/ROADMAP.md).
+
+---
+
+## 中文简介
+
+RazerBatteryTray 是一个独立的 Windows 小工具：把雷蛇无线鼠标的电量常驻显示在托盘/任务栏，并提供一个观感接近原生系统的设备面板（电量圆环、预计可用时间、电量趋势、使用统计、DPI 档位只读展示、固件/报告率/连接方式等规格）。
+
+- **当前正式版本 2.0.0**：设备面板用 WebView2 重做；缺少 WebView2 时自动回退旧 Tk 面板。核心、托盘、通知、自动更新仍是 Python 实现。
+- **目前只支持读取 Razer Synapse 4 写在用户本机的日志**，不改任何鼠标设置。主要在雷蛇炼狱蝰蛇 V4 专业版（DeathAdder V4 Pro）上验证；其他雷蛇型号只能说是“可能兼容”；**其他品牌暂不支持**，维护者手上没有对应硬件，不会声称未经验证的兼容性。长期欢迎有硬件的贡献者按路线图参与只读数据适配。
+- **隐私**：不包含遥测、统计或日志上传。数据只在本机处理；官方打包版只会在缺产品图时访问雷蛇公开图片服务器，以及向配置的更新清单检查签名版本。
+- **许可**：项目原创代码与文档采用 MIT；雷蛇名称、商标、官方产品图片等第三方素材不在 MIT 授权范围内，详见 [`NOTICE.md`](NOTICE.md)。这是非官方项目，与 Razer Inc. 无从属、赞助或背书关系。
+- 安装：下载发行包解压后运行 `安装.cmd`；源码运行先 `py -3 -m pip install -r requirements.txt`，再 `py -3 app\razer_tray.py`。构建用 `tools\tools_release.cmd`。
+- 贡献与漏洞报告：见 [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md)、[`.github/SECURITY.md`](.github/SECURITY.md)；请勿公开令牌、私钥、设备序列号或未脱敏日志。

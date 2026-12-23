@@ -1,9 +1,18 @@
 # -*- coding: utf-8 -*-
 """生成任务栏胶囊的外观预览图（开发用，不参与打包）。
 
-运行：py -3 tools_preview_widget.py
-输出：胶囊配色.png / 胶囊悬停卡片.png
+运行：py -3 dev/tools/tools_preview_widget.py
+输出：docs/screenshots/胶囊配色.png、docs/screenshots/胶囊悬停卡片.png
 """
+
+import os
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+APP_DIR = os.path.join(ROOT, "app")
+if APP_DIR not in sys.path:
+    sys.path.insert(0, APP_DIR)
+SHOTS = os.path.join(ROOT, "docs", "screenshots")
 
 import taskbar_widget as tw
 from PIL import Image
@@ -43,12 +52,12 @@ x = PAD
 for img, w, h in items:
     strip.paste(img, (x, PAD + (height - h) // 2))
     x += w + GAP
-strip.save("胶囊配色.png")
+strip.save(os.path.join(SHOTS, "胶囊配色.png"))
 
 # 悬停卡片
 tip, tip_w, tip_h = tw.render_tooltip(
     "Razer 炼狱蝰蛇 V4 专业版", 61, True,
     "预计充满：约 43 分钟", "数据 07:40 · 充电中", SCALE)
-tip.save("胶囊悬停卡片.png")
+tip.save(os.path.join(SHOTS, "胶囊悬停卡片.png"))
 print("胶囊配色.png %dx%d；胶囊悬停卡片.png %dx%d"
       % (strip.size + (tip_w, tip_h)))

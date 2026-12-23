@@ -2,7 +2,7 @@
 # ASCII only on purpose: keeps Windows PowerShell 5.1 happy regardless of file encoding.
 param(
   [Parameter(Mandatory=$true)][int]$ProcessId,
-  [string]$Out = "D:\razerPower\_panel_check.png"
+  [string]$Out = "D:\razerPower\dev\scripts\_panel_check.png"
 )
 # 抓图进程自己也要 DPI 感知，否则拿到的是被系统虚拟化压缩后的坐标/尺寸
 Add-Type -Namespace Dpi -Name Aware -MemberDefinition @"

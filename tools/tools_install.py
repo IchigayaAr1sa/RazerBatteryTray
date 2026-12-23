@@ -14,12 +14,12 @@ import sys
 
 
 def main() -> int:
-    root = os.path.dirname(os.path.abspath(__file__))
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     ver = sys.argv[1] if len(sys.argv) > 1 else ""
     if not ver:
         import re
         m = re.search(r'^APP_VERSION\s*=\s*"([^"]+)"',
-                      open(os.path.join(root, "razer_tray.py"), encoding="utf-8").read(), re.M)
+                      open(os.path.join(root, "app", "razer_tray.py"), encoding="utf-8").read(), re.M)
         ver = m.group(1) if m else ""
     d = os.path.join(root, "dist", "RazerBatteryTray-%s" % ver)
     cands = glob.glob(os.path.join(d, "*.cmd"))

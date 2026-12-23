@@ -12,8 +12,8 @@
     和面板里显示的产品图完全一致，不需要额外素材。
 
 用法：
-    py -3 tools_make_app_icon.py                 # 生成默认方案 + 候选对照表
-    py -3 tools_make_app_icon.py --variant C     # 换默认方案
+    py -3 dev/tools/tools_make_app_icon.py       # 生成默认方案 + 候选对照表
+    py -3 dev/tools/tools_make_app_icon.py --variant C   # 换默认方案
 """
 from __future__ import annotations
 
@@ -24,11 +24,12 @@ import sys
 from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ASSETS = os.path.join(HERE, "assets")
+ROOT = os.path.dirname(os.path.dirname(HERE))
+ASSETS = os.path.join(ROOT, "app", "assets")
 MOUSE = os.path.join(ASSETS, "razer_deathadder_v4_pro.png")
 OUT_ICO = os.path.join(ASSETS, "app_icon.ico")
 OUT_PNG = os.path.join(ASSETS, "app_icon.png")
-OUT_SHEET = os.path.join(HERE, "应用图标候选.png")
+OUT_SHEET = os.path.join(ROOT, "docs", "screenshots", "应用图标候选.png")
 
 SIZE = 256
 RADIUS = 56

@@ -4,16 +4,22 @@
 公钥：打印到屏幕上，填进 updater.py 的 UPDATE_PUBKEY_HEX
 
 用法：
-    py -3 tools_update_key.py          # 没有就生成，有就只显示公钥
-    py -3 tools_update_key.py --force  # 强制重新生成（旧签名会全部失效！）
+    py -3 dev/tools/tools_update_key.py          # 没有就生成，有就只显示公钥
+    py -3 dev/tools/tools_update_key.py --force  # 强制重新生成（旧签名会全部失效！）
 """
 
 import os
 import sys
 
+# 脚本在 dev/tools/：updater 在仓库的 app/，密钥在仓库根的 keys/，两边路径分开拼。
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+APP_DIR = os.path.join(ROOT, "app")
+if APP_DIR not in sys.path:
+    sys.path.insert(0, APP_DIR)
+
 import updater
 
-KEY_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "keys")
+KEY_DIR = os.path.join(ROOT, "keys")
 KEY_FILE = os.path.join(KEY_DIR, "update_ed25519.key")
 
 

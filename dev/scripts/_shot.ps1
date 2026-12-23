@@ -1,4 +1,4 @@
-param([string]$Out = "D:\razerPower\_shot.png", [string]$Title = "设备面板")
+param([string]$Out = "D:\razerPower\dev\scripts\_shot.png", [string]$Title = "设备面板")
 
 Add-Type -AssemblyName System.Drawing
 Add-Type -TypeDefinition @"

@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 """打一个"解压即可安装"的发行包。
 
-用法：
-    py -3 build_release.py                # 打 dist/RazerBatteryTray-<版本>.zip
-    py -3 build_release.py --out D:\\tmp   # 换个输出目录
-    py -3 build_release.py --no-zip       # 只准备目录，不压缩
+用法（在仓库根执行）：
+    py -3 tools/build_release.py                # 打 dist/RazerBatteryTray-<版本>.zip
+    py -3 tools/build_release.py --out D:\\tmp   # 换个输出目录
+    py -3 tools/build_release.py --no-zip       # 只准备目录，不压缩
 
 产物：
     dist/RazerBatteryTray-<版本>/          解压出来就能用的目录
@@ -21,16 +21,19 @@ import time
 import zipfile
 from datetime import datetime
 
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, SCRIPT_DIR)
+TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(TOOLS_DIR)
+APP_DIR = os.path.join(ROOT, "app")
+sys.path.insert(0, APP_DIR)
 
-import razer_tray as rt          # noqa: E402  (只为了读版本号)
+import razer_tray as rt          # noqa: E402  (只为了读版本号；运行时源码都在 app/)
 
 # 一起打包的东西（不存在的会自动跳过）
 FILES = (
     "razer_tray.py",                 # 托盘主程序
     "taskbar_widget.py",             # 任务栏电量小组件（1.5 起）
-    "device_panel.py",               # 设备面板（左键点图标打开）
+    "device_panel.py",               # 设备面板旧 Tk 版（WebView2 不可用时回退）
+    "web_panel.py",                  # 设备面板 WebView2 宿主（2.0.0 起）
     "settings_window.py",            # 外观设置窗口（1.7.8 起）
     "icon_styles.py",                # 六种图标样式的画法（1.7.8 起）
     "whats_new.py",                  # 升级后「本次更新」卡片（1.7.9 起）
@@ -79,14 +82,17 @@ def copy_text_crlf(src: str, dst: str) -> None:
 # PyInstaller 打出来的免 Python 文件夹版（onedir）：dist\RazerBatteryTray\RazerBatteryTray.exe
 # 旁边还有 _internal\（Python 运行时与依赖）。老的单文件版 dist\RazerBatteryTray.exe
 # 仍然兼容：有它就打它，没有就打文件夹版。
-EXE = os.path.join(SCRIPT_DIR, "dist", "RazerBatteryTray", "RazerBatteryTray.exe")
-LEGACY_EXE = os.path.join(SCRIPT_DIR, "dist", "RazerBatteryTray.exe")
+EXE = os.path.join(ROOT, "dist", "RazerBatteryTray", "RazerBatteryTray.exe")
+LEGACY_EXE = os.path.join(ROOT, "dist", "RazerBatteryTray.exe")
 # 调试/逆向用的脚本不进发行包，但列出来免得以后忘了它们的存在
-DEV_FILES = ("probe_battery.py", "probe_rate.py", "probe_rate_raw.py", "hid_caps.py",
-             "hid_desc.py", "sniff_input.py", "mem_test.py", "inspect_deviceline.py",
-             "inspect_powerstatus.py", "tools_make_app_icon.py",
-             "tools_update_key.py",   # 只在本机生成/查看签名私钥，绝不进包
-             "tools_make_manifest.py")  # 只在本机签名 manifest
+DEV_FILES = ("dev/diagnostics/probe_battery.py", "dev/diagnostics/probe_rate.py",
+             "dev/diagnostics/probe_rate_raw.py", "dev/diagnostics/hid_caps.py",
+             "dev/diagnostics/hid_desc.py", "dev/diagnostics/sniff_input.py",
+             "dev/diagnostics/mem_test.py", "dev/diagnostics/inspect_deviceline.py",
+             "dev/diagnostics/inspect_powerstatus.py",
+             "dev/tools/tools_make_app_icon.py",
+             "dev/tools/tools_update_key.py",   # 只在本机生成/查看签名私钥，绝不进包
+             "tools/tools_make_manifest.py")     # 只在本机签名 manifest
 
 
 def build(out_dir: str, make_zip: bool = True) -> str:
@@ -109,7 +115,10 @@ def build(out_dir: str, make_zip: bool = True) -> str:
 
     copied = []
     for name in FILES:
-        src = os.path.join(SCRIPT_DIR, name)
+        # 运行时源码在 app/，README/CHANGELOG/更新日志在仓库根；发行包里仍平铺到同一层。
+        src = os.path.join(APP_DIR, name)
+        if not os.path.exists(src):
+            src = os.path.join(ROOT, name)
         if os.path.exists(src):
             copy_text_crlf(src, os.path.join(staging, name))
             copied.append(name)
@@ -119,10 +128,15 @@ def build(out_dir: str, make_zip: bool = True) -> str:
     asset_dir = os.path.join(staging, "assets")
     os.makedirs(asset_dir, exist_ok=True)
     for name in ASSETS:
-        src = os.path.join(SCRIPT_DIR, "assets", name)
+        src = os.path.join(APP_DIR, "assets", name)
         if os.path.exists(src):
             shutil.copy2(src, asset_dir)
             copied.append("assets/" + name)
+
+    web_src = os.path.join(APP_DIR, "web")
+    if os.path.isdir(web_src):
+        shutil.copytree(web_src, os.path.join(staging, "web"), dirs_exist_ok=True)
+        copied.append("web/")
 
     bundled_exe = os.path.exists(EXE) or os.path.exists(LEGACY_EXE)
     if bundled_exe:
@@ -188,6 +202,8 @@ def build(out_dir: str, make_zip: bool = True) -> str:
                 "   * 需要系统里已经有 Python 3.8+（安装时勾选 Add python.exe to PATH）\n"
                 "   * 会自动补装 Pillow（画图标用）\n"),
                ("* 免 Python 模式：不需要 Python / Pillow，运行时都打在 exe 旁边的 _internal 里\n"
+                "* 设备面板使用系统的 WebView2 Runtime（Win11 自带；Win10 多数已有，可从微软官网安装）；\n"
+                "  缺少时面板会自动回退到旧界面，其余功能不受影响\n"
                 "* 安装目录里是 RazerBatteryTray.exe + _internal 文件夹，两个必须放在一起；\n"
                 "  只把 exe 拷走会启动失败（缺运行库）\n"
                 "* 想用命令行工具（调试运行.cmd / 测量报告率.cmd / --devices / --check）\n"
@@ -199,7 +215,7 @@ def build(out_dir: str, make_zip: bool = True) -> str:
     total = sum(os.path.getsize(os.path.join(root, f))
                 for root, _dirs, files in os.walk(staging) for f in files)
     print("已准备 %s（%d 个文件，%.1f KB）"
-          % (os.path.relpath(staging, SCRIPT_DIR), len(copied) + 1, total / 1024.0))
+          % (os.path.relpath(staging, ROOT), len(copied) + 1, total / 1024.0))
 
     if not make_zip:
         return staging
@@ -210,14 +226,14 @@ def build(out_dir: str, make_zip: bool = True) -> str:
             for name in files:
                 full = os.path.join(root, name)
                 zf.write(full, os.path.join(folder, os.path.relpath(full, staging)))
-    print("已生成 %s（%.1f KB）" % (os.path.relpath(zip_path, SCRIPT_DIR),
+    print("已生成 %s（%.1f KB）" % (os.path.relpath(zip_path, ROOT),
                                   os.path.getsize(zip_path) / 1024.0))
     return zip_path
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="打包雷蛇电量托盘发行包")
-    ap.add_argument("--out", default=os.path.join(SCRIPT_DIR, "dist"),
+    ap.add_argument("--out", default=os.path.join(ROOT, "dist"),
                     help="输出目录（默认 dist）")
     ap.add_argument("--no-zip", action="store_true", help="只准备目录，不压缩")
     args = ap.parse_args()

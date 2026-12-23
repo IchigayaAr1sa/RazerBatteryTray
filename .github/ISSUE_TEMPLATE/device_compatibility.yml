@@ -1,0 +1,64 @@
+name: Device compatibility report
+description: Report whether a mouse or other device works, or volunteer hardware for a future adapter.
+title: "[Device] "
+labels: ["device-compatibility"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Current status: only **Razer battery data read from local Razer Synapse 4 logs** is implemented. Other brands are not supported yet, and the maintainer does not own hardware from other vendors. Reports with real hardware help scope future read-only providers. Never include serial numbers, tokens or full logs.
+  - type: input
+    id: brand
+    attributes:
+      label: Brand and exact model
+      placeholder: "e.g. Logitech MX Master 3S, or Razer DeathAdder V4 Pro"
+    validations:
+      required: true
+  - type: input
+    id: ids
+    attributes:
+      label: Product ID / hardware revision (if known)
+      placeholder: "Remove serial numbers"
+  - type: dropdown
+    id: vendor_sw
+    attributes:
+      label: Vendor software installed
+      options:
+        - Razer Synapse 4
+        - Logi Options+ / Logitech G HUB
+        - SteelSeries GG
+        - Corsair iCUE
+        - Other vendor software (describe below)
+        - None / generic Windows driver only
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Firmware version, connection mode, OS
+      placeholder: "Firmware ..., Bluetooth / 2.4 GHz dongle / USB cable, Windows 11 ..."
+    validations:
+      required: true
+  - type: textarea
+    id: observable
+    attributes:
+      label: What does the vendor's own software display?
+      description: Does it show battery percentage or charging state? Where? Is there a local log/API you are aware of? Do not guess technical details you have not observed.
+    validations:
+      required: true
+  - type: textarea
+    id: offer
+    attributes:
+      label: What can you help with?
+      description: Testing an adapter, providing redacted sample data, documenting an official local API. Note whether you can keep the hardware available for follow-up tests.
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Checklist
+      options:
+        - label: I actually own or have direct access to this hardware for testing.
+          required: true
+        - label: I removed serial numbers, tokens, usernames and personal paths from this report.
+          required: true
+        - label: I understand this report does not make the device supported yet.
+          required: true

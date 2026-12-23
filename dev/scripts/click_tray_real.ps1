@@ -1,7 +1,7 @@
 # Real left-click on the tray battery icon (SendInput), then capture the panel window.
 # ASCII only on purpose: Windows PowerShell 5.1 reads non-ASCII scripts as ANSI.
 param(
-  [string]$Out = "D:\razerPower\panel_screenshot.png",
+  [string]$Out = "D:\razerPower\docs\screenshots\panel_screenshot.png",
   [int]$WaitPanel = 6
 )
 Add-Type -ReferencedAssemblies System.Drawing, System.Windows.Forms -TypeDefinition @"

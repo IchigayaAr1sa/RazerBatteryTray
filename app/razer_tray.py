@@ -2706,6 +2706,7 @@ DEFAULT_CONFIG = {
     "widget_icon_style": "ring",     # 小组件图标：ring=细圆环 / 其他=跟随托盘样式
     "seen_version": "",              # 上次看过更新说明的版本，升版本后重弹一次
     "icon_hide_bg": True,            # 透明底：只画图形和数字，直接叠在任务栏上
+    "web_panel": True,               # 设备面板用 WebView2 界面（2.0.0 起）；False 回退旧的 Tk 面板
 }
 
 
@@ -3624,6 +3625,9 @@ def changelog_file() -> str:
     if FROZEN:
         roots.append(os.path.dirname(os.path.abspath(sys.executable)))
     roots.append(SCRIPT_DIR)
+    if not FROZEN:
+        # 仓库布局：运行时源码在 app/，README/CHANGELOG/更新日志在上一级仓库根。
+        roots.append(os.path.dirname(SCRIPT_DIR))
     for name in (CHANGELOG_TXT, CHANGELOG_NAME):
         for root in roots:
             path = os.path.join(root, name)
@@ -4189,7 +4193,10 @@ def main() -> int:
         print("probe %s" % APP_VERSION)
         return 0
     if "--preview" in argv:
-        preview_sheet(os.path.join(SCRIPT_DIR, "preview_icons.png"))
+        preview = os.path.join(os.path.dirname(SCRIPT_DIR), "docs", "screenshots", "preview_icons.png")
+        if not os.path.exists(preview):
+            preview = os.path.join(SCRIPT_DIR, "preview_icons.png")
+        preview_sheet(preview)
         return 0
 
     if "--data-dir" in argv:
@@ -4339,15 +4346,26 @@ def main() -> int:
         settings_window.open_settings(_save, cfg)
         return 0
 
-    if "--panel" in argv:
-        # 面板专属进程（由 open_device_panel 拉起）：进程里只有面板这一个
-        # Tk，不再和任务栏小组件的 Tk 抢解释器。
+    if "--panel" in argv or "--panel-tk" in argv:
+        # 面板专属进程（由 open_device_panel 拉起）。2.0.0 起默认是 WebView2 界面
+        # （web_panel.py + web/），旧的 Tk 面板原样保留作回退；--panel-tk 可强制旧界面。
         enable_dpi_awareness()
         watcher = BatteryWatcher(read_only=True)
         watcher._scan()  # noqa: SLF001
         # 面板进程也要自己轮询：只 _scan() 一次的话，电量和状态会永远停在打开那一刻
         # （用户反馈：65% 打开面板，充到 73% 窗口还显示 65）。只读模式只更新读数，不写历史。
         watcher.start()
+        cfg = load_config()
+        want_web = bool(cfg.get("web_panel", True)) and "--panel-tk" not in argv
+        if want_web:
+            try:
+                import web_panel
+                rc = web_panel.run(watcher, on_open_synapse=open_synapse)
+                watcher.stop()
+                return rc
+            except Exception as exc:
+                log("WebView2 面板不可用，回退旧界面: %r" % (exc,))
+                log(traceback.format_exc())
         try:
             import device_panel
             device_panel.open_panel(watcher, on_open_synapse=open_synapse)
@@ -4359,7 +4377,9 @@ def main() -> int:
         except Exception as exc:      # pragma: no cover
             log("打开设备面板失败: %r" % (exc,))
             log(traceback.format_exc())
+            watcher.stop()
             return 1
+        watcher.stop()
         return 0
 
     if not single_instance():

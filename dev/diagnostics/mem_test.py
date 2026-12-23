@@ -1,8 +1,17 @@
 # -*- coding: utf-8 -*-
 """实测内存占用：分阶段打印工作集 / 私有提交，并检查面板反复开关是否泄漏。"""
 import ctypes
+import os
+import sys
 import time
 from ctypes import wintypes
+
+# 脚本在 dev/diagnostics/，正式模块在 app/：把两者都加进 sys.path 才能 import。
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+APP_DIR = os.path.join(ROOT, "app")
+for _p in (APP_DIR, ROOT):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
 
 class PMC(ctypes.Structure):

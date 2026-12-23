@@ -1,0 +1,24 @@
+name: Feature or design suggestion
+description: Suggest an improvement for the existing Razer-focused app or long-term multi-brand direction.
+title: "[Idea] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: Describe the real use case, not only a preferred implementation.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Suggested direction
+      description: Optional sketches, reference designs or alternatives. For new brands, please use the Device compatibility report template instead if you own hardware.
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Checklist
+      options:
+        - label: I removed secrets, serial numbers, usernames and personal paths from this submission.
+          required: true

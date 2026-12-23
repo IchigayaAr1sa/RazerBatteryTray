@@ -1,8 +1,8 @@
 """生成并签名 manifest.json（发版时用）。
 
 流程：
-    py -3 tools_make_manifest.py --zip dist\\RazerBatteryTray-1.7.1.zip ^
-        --version 1.7.1 --notes "面板重做、自动更新"
+    py -3 tools/tools_make_manifest.py --zip dist\\RazerBatteryTray-2.0.0.zip ^
+        --version 2.0.0 --notes "面板重做、自动更新"
 
 manifest 的 url 字段只写文件名（相对路径），客户端用 urljoin(manifest 的地址, url)
 解析。这样 manifest 里不含 bucket 域名，换托管/换目录都不用重新签名。
@@ -18,9 +18,14 @@ import os
 import sys
 from datetime import datetime
 
+TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
+BASE_DIR = os.path.dirname(TOOLS_DIR)
+APP_DIR = os.path.join(BASE_DIR, "app")
+if APP_DIR not in sys.path:
+    sys.path.insert(0, APP_DIR)
+
 import updater
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 KEY_FILE = os.path.join(BASE_DIR, "keys", "update_ed25519.key")
 
 
@@ -63,7 +68,7 @@ def main() -> int:
         print("找不到安装包: %s" % zip_path)
         return 2
     if not os.path.exists(args.key):
-        print("找不到私钥: %s（先跑 tools_update_key.py）" % args.key)
+        print("找不到私钥: %s（先跑 dev/tools/tools_update_key.py）" % args.key)
         return 2
 
     body = {

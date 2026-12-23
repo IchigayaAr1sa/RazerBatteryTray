@@ -1,0 +1,67 @@
+name: Bug report
+description: Something in the tray app, installer, updater or device panel is broken.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Do not paste API keys, tokens, private keys, device serial numbers or unredacted personal logs.** Short redacted excerpts only.
+  - type: input
+    id: version
+    attributes:
+      label: RazerBatteryTray version
+      description: Output of `RazerBatteryTray.exe --probe` or the footer of the device panel.
+      placeholder: "2.0.0"
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version and display scaling
+      placeholder: "Windows 11 23H2, 2560x1440 @ 125%"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Connected device(s)
+      description: Brand/model and firmware if known. Remove serial numbers.
+      placeholder: "Razer DeathAdder V4 Pro, firmware 1.21.0.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - WebView2 device panel
+        - Tray icon / taskbar widget
+        - Battery estimate or history
+        - Installer / uninstaller
+        - Auto-update
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What happened?
+      description: Steps to reproduce, expected result and actual result. Screenshots are welcome if redacted.
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Redacted diagnostics (optional)
+      description: Relevant lines from `%LOCALAPPDATA%\RazerBatteryTray\razer_tray.log` or `update.log`, with usernames, profile names and serials removed.
+      render: text
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Checklist
+      options:
+        - label: I removed secrets, serial numbers, usernames and personal paths from everything I attached.
+          required: true
+        - label: This is not a private security report (those should follow SECURITY.md).
+          required: true

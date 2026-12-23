@@ -3,15 +3,27 @@
 #   keys/update_ed25519.key → 自动更新的签名私钥
 keys/
 
-# 构建产物（dist 里是历次发行包，1.4 GB）
+# 构建产物（dist 只留当前版本的构建/发行目录、zip 与 manifest）
 dist/
 build/
 *.spec.bak
 
-# 旧发行包副本（每个都是几十 MB 的整包）
+# 本地归档：旧发行包、源码运行的旧状态/日志（可随时删，不进库）
+archive/
 release/
 
+# 仅本机维护/参考资料：含设备序列号、本机路径或个人使用快照，绝不进公开仓库
+交接文档*.md
+docs/design/
+docs/notes/
+
+# Razer 官方产品渲染图只留本地供预览/兜底；公开源码不包含，运行时缺图会显示轮廓或从官方地址获取
+app/assets/165.png
+app/assets/razer_deathadder_v4_pro.png
+app/assets/razer_deathadder_v4_pro_preview.png
+
 # 第三方参考资料（OmniHID 的二进制与反编译源码，仅本地参考，不进库）
+docs/reference/omniHid/
 参考-OmniHID/
 _omni_src/
 
@@ -19,7 +31,7 @@ _omni_src/
 __pycache__/
 *.pyc
 
-# 运行时状态（每台机器不同，不该共享）
+# 运行时状态（每台机器不同，不该共享；源码运行时现在默认写 %LOCALAPPDATA%）
 .razer_tray_autostart
 .razer_tray_promoted
 razer_tray_config.json

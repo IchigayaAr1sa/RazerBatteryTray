@@ -6,11 +6,16 @@
 # 判成 PDM:Trojan.Win32.Generic 一类的通用木马（1.7.1~1.7.3 都中过）。
 # 文件夹版不向 %TEMP% 解压，启动也更快。
 
+import os
+# 2.0.0 起源码都在 app/ 下；这个 spec 也跟着在 app/，用 SPECPATH 拼绝对路径，
+# 这样在仓库根执行 `py -m PyInstaller app\RazerBatteryTray.spec` 仍能找到入口/资源/图标。
+APP_DIR = os.path.abspath(SPECPATH)
+
 a = Analysis(
-    ['razer_tray.py'],
-    pathex=[],
+    [os.path.join(APP_DIR, 'razer_tray.py')],
+    pathex=[APP_DIR],
     binaries=[],
-    datas=[('assets', 'assets')],
+    datas=[(os.path.join(APP_DIR, 'assets'), 'assets'), (os.path.join(APP_DIR, 'web'), 'web')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},
@@ -39,7 +44,7 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=['assets/app_icon.ico'],
+    icon=[os.path.join(APP_DIR, 'assets', 'app_icon.ico')],
 )
 
 coll = COLLECT(

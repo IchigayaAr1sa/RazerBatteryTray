@@ -31,7 +31,111 @@
 
 ---
 
-## [2.0.0] — 2026-12-23
+## [2.0.0] — 2026-12-23 · WebView2 正式大更新
+
+**设备面板改用 WebView2 渲染**：保留 Python 托盘、日志解析、通知、自动更新等全部核心，
+只替换「展示层」。起因是按 Apple HIG 重排的 Tk 面板仍让用户觉得页面不够高级——根因是
+Tk Canvas 的文字抗锯齿、圆环/阴影/动效能力有上限；新面板用系统自带的 WebView2（Edge 内核）
+画 HTML/CSS/SVG，先把设计稿 `web-mock/` 给用户看，确认「精密的仪表」方向后落地成本版。
+**没有换语言、没有重写核心。**
+
+> **版本号说明（2026-12-23 晚些时候重编号）**：这一版完成后曾短暂按 `2.1.0` 构建、安装并上传过一次 OSS；
+> 用户明确表示「这个才是 2.0 的大更新，而不是 2.1」，因此同日把正式版本定为 **`2.0.0`**：代码里的
+> `APP_VERSION`、UA、更新日志、截图名、安装包与 OSS manifest 全部改为 `2.0.0` 并重新构建/安装/发布。
+> 之前那版 Tk 重排没有单独对外版本号，在本文档中记为 `2.0.0-preview`（预演/内部迭代）；`更新日志.txt`
+> 面向用户的正式 2.0.0 只保留本版。OSS 上旧的 `RazerBatteryTray-2.1.0.zip` 对象还留在 bucket 里但已不被
+> manifest 引用（RAM 账号无删除权限，可在阿里云控制台清理）。
+> **注意**：旧 Tk 预览版客户端内部版本号也是数字 `2.0.0`，与正式版相同，所以它不会通过自动更新判断为「有新版」，
+> 需要手动安装本包（本机已用安装程序直接覆盖装好）。本版自动更新器未改。
+
+### 新增
+
+* **`web_panel.py`：WebView2 宿主（pywebview 6.2.1，`edgechromium` 后端）**
+  * 只做三件事：把 `BatteryWatcher(read_only=True)` 和现有纯函数算出的数据显示成 JSON
+    （前端每 1.5 秒 `get_state()` 一次）；把原有按钮/快捷键动作转给 `razer_tray`；
+    无边框窗口的拖动、最小化/最大化/关闭。
+  * 数据全部复用原逻辑，不另起一套：`estimate_remaining` / `estimate_charge` / `source_hint` /
+    `daily_usage` / `charge_cycles` / `parse_device_info`，最近 7 天掉电直接调
+    `device_panel.week_rows`；产品图沿用 `product_image_file` / `fetch_product_image`（后台抓、不阻塞面板）；
+    `whats_new.for_version` 读取更新说明。
+  * `PanelApi` 的属性全部下划线开头：pywebview 会把 `js_api` 的公开属性递归当 API 遍历，
+    最初 `service` / `window` 是公开属性，导致它遍历 pythonnet COM 代理狂刷错误日志（已修）。
+* **`web/index.html` + `app.css` + `app.js`：正式界面（从已确认的 `web-mock/` 概念稿落地）**
+  * 主视觉「能量弧」：208px 圆环、86r 渐变描边、数字 85px 细体（Segoe UI Variable Display 300）+
+    中文 Noto Sans SC；状态配色按旧 `level_color` 口径：≥50 绿、20–49 琥珀、<20 红、未知灰；
+    充电时圆环下方显示闪电并换成「预计充满 / X 后充满」；离电/过时/无数据都有对应状态与提示。
+  * 版式：头部设备名+连接胶囊+操作；满宽 Hero；下方不对称两栏（左 592：电量趋势 + 使用时间与耗电；
+    右 316：DPI 灵敏度 + 设备规格）；页脚显示数据源与版本。窗口逻辑尺寸 1000×912，
+    随系统 DPI 缩放，本机 125% 下为 1250×1140 物理像素，居中于工作区；最大化时内容居中、背景铺满。
+  * 品牌绿只集中在圆环、在线状态与今日值；趋势线/柱状图用较克制的青玉绿到浅薄荷渐变，
+    其余为深石墨分层、顶部高光、柔和投影与真实文字渲染；概念稿阶段的文字对比度逐项核算均过 4.5:1。
+  * 电量趋势：单调三次 Hermite 平滑（不产生虚假过冲），面积渐变填充、细描边和轻微光晕、当前点提示；
+    24 小时 / 7 天 / 全部用当前真实 `history` 现算，y 轴范围随窗口取合适刻度；点不足时显示空状态文案；
+    悬停/触摸有十字引导线、最近点高亮与时间+电量浮层。
+  * 使用时间与耗电：**按天**显示今天/昨天/7 日均/上周均（今日高亮）、差值说明、最近 7 天掉电柱（当天更亮）；
+    **按轮**显示本轮掉电/本轮时长/上轮掉电/上轮时长、轮均说明与各轮柱子；两套数据都由后端按旧口径现算。
+  * DPI：五段轨道，高亮 `dpi.active` 对应的真实档位（本机顺序 800 / 400 / 1600 / 3200 / 6400，当前第 1 档），
+    配置里未启用的段文字更暗；**只读展示，不可点击改鼠标**（概念稿的点击移动仅演示）。
+    右上角「当前第 N 档 · 共 N 档」、底部「Synapse 当前档位 / 更新于 HH:MM:SS」；读不到时显示引导文案。
+  * 设备规格六项（固件版本 / 报告率 / DPI 范围 / DPI 步进 / 连接方式 / 当前配置）实时来自设备快照；
+    报告率支持游戏内附加项；连接方式仍区分蓝牙 / USB 有线（会话名含 1E0B8ED0）/ 2.4GHz 无线接收器。
+  * 产品图由后端转成 data URI；没有图时显示细线鼠标轮廓，后台抓取成功后下一次轮询自动出现。
+  * 升级后第一次打开：若 `seen_version != APP_VERSION`，在界面内弹出「本次更新 · 2.0.0」卡片
+    （磨砂遮罩 + 分组条目，最多 9 条，超出提示看 更新日志.txt），点「知道了」/ 点遮罩 / Esc 即关闭并
+    `whats_new.mark_seen()`；比旧 Tk 弹窗更贴合新界面。旧的 Tk 面板保留原行为。
+  * 键盘：F5 刷新、Esc 关闭（更新卡片开着时先关卡片）；Tab 可到达头部按钮、分段控件与「知道了」。
+    减少动态效果时关闭圆环/淡入/脉冲/位移动画。
+* **`RazerBatteryTray.spec` / `build_release.py`**：PyInstaller `datas` 增加 `web/`；发行目录与源码包增加
+  `web_panel.py` 与 `web/`；`_internal` 现在含 pywebview/pythonnet/clr_loader/WebView2Loader 等运行时。
+  注：`build_release.py` 的 `安装.cmd` 只管复制 exe + `_internal`，新增文件都在 `_internal` 内，无需改安装脚本。
+
+### 改进
+
+* 正式版本号 **`2.0.0`**（唯一出处 `razer_tray.APP_VERSION`）；`device_panel.CDN_UA` 同步 `RazerBatteryTray/2.0.0`；
+  `web_panel.py` / `web/app.js` / `build_release.py` 的版本注释同步。此前暂用的 `2.1.0` 已废止。
+* `razer_tray`：`--panel` 默认先走 `web_panel.run(watcher, on_open_synapse=open_synapse)`；
+  配置新增 `web_panel: True`，`False` 或命令行 `--panel-tk` 强制旧的 Tk 面板；WebView2 启动失败/运行库缺失时
+  catch 后写日志「WebView2 面板不可用，回退旧界面」并走原 `device_panel.open_panel`。托盘、通知、任务栏组件、更新器零改动。
+* 原有功能保持：外观→`open_settings_window`（仍是独立 Tk 窗口）；刷新→清除设备信息缓存 + `watcher.refresh()`；
+  打开 Synapse→原 `open_synapse`；只读 watcher 仍只更新内存读数/内存历史，不写历史/使用数据文件。
+* 页脚不再塞长日志文件名，改为「数据源 Synapse 日志 · 每 1.5 秒刷新」+ 版本，完整来源在悬停提示；
+  日志源缺失时提示「未找到 Razer Synapse 4 的设备日志」。
+
+### 兼容 / 回退
+
+* 运行环境：Windows 11 / Windows 10（带 WebView2 Runtime，Win11 自带；本机 Runtime 159.0.4402.78）。
+  运行库缺失的机器当前自动回退旧 Tk 界面，功能不受影响；后续若面向公众分发可在安装包加约 2 MB 的 Evergreen bootstrapper。
+* 旧 `device_panel.py` 仅改一行 UA，其余原样保留，可随时 `--panel-tk` 验证旧界面或整版回退。
+* 开发机重装依赖（本次装在 Python 3.13 全局）：`pywebview==6.2.1`，带到 `pythonnet 3.2.1`、`clr_loader 0.3.1`、
+  `cffi 2.1.1`、`pycparser 3.12`、`bottle 0.13.5`、`proxy_tools 0.1.0`。默认 PyPI 当时超时，使用的镜像：
+  `py -3 -m pip install pywebview==6.2.1 -i https://mirrors.aliyun.com/pypi/simple/ --trusted-host mirrors.aliyun.com`。
+
+### 验证
+
+* 后端快照：`RAZER_TRAY_DATA=<真实数据副本> py -3 web_panel.py` 输出真实设备名/62%/约 5 天 14 小时/
+  「按最近 24 小时 + 历史平均」/真实 DPI 阶段与六项规格；电量、使用统计会随主进程/日志更新（当日实测 15:58 → 16:10）。
+* pywebview 真实桥接自检（生产 `web/` + `PanelService`，EdgeChromium/WebView2）：加载完成、产品图加载、
+  DPI 为只读五段且 800 高亮、趋势 24h→「最高 74% · 最低 62% · 23 个记录点」/7d 251 点/all 1000 点切换、
+  悬停浮层「12-22 23:14 · 67%」出现/离开隐藏、按天/按轮切换（按轮 38% / 3.6 天 / 78% / 8.4 天，轮均 6.5 天/轮）、
+  刷新按钮旋转反馈、最大化/还原（1250×1140 物理像素恢复）、关闭按钮经真实 JS→API 结束 `webview.start()`，全部通过；
+  前端脚本零异常，后端日志无报错。
+* 构建（重编号后的最终 2.0.0）：`tools_release.cmd` 退出 0；`dist\RazerBatteryTray\RazerBatteryTray.exe --probe` → `probe 2.0.0`；
+  发行目录与刚构建的 exe mtime、SHA-256 一致；`dist\RazerBatteryTray-2.0.0.zip` 约 24.06 MB / 22.9 MiB
+  （此前 Tk 预演包 19.3 MiB，增加约 3.6 MiB）。
+* 打包 exe 实机：`dist\RazerBatteryTray-2.0.0\RazerBatteryTray.exe --panel` 用真实数据副本启动 WebView2 面板并渲染成功：
+  页脚 `RazerBatteryTray 2.0.0`、实时读数与统计正常；`seen_version` 置旧值后首次打开弹出「本次更新 · 2.0.0」卡片。
+  截图存档：`面板截图-2.0.0.png`、`更新说明-2.0.0.png`（之前 Tk 预演的截图改名为 `面板截图-2.0.0-preview.png`）。
+* 本机安装（重编号后重新安装）：`tools_install.py 2.0.0` 复制到 `%LOCALAPPDATA%\RazerBatteryTray` 并重启托盘；
+  `%LOCALAPPDATA%\RazerBatteryTray\RazerBatteryTray.exe --probe` → `probe 2.0.0`，安装版 exe 与 `dist\RazerBatteryTray\`、
+  发行目录版 SHA-256 一致，`_internal\web`、`pythonnet`、`webview` 就位。
+  （非交互重定向调用时，新启动的常驻进程会继承输出句柄，命令包装可能一直等到超时；以安装日志、probe 和主进程为准。）
+
+---
+
+## [2.0.0-preview] — 2026-12-23 · Tk 界面试作（原暂记 2.0.0）
+
+> 这一版是上一轮对话做的 Tk 重排预演，曾作为 2.0.0 打包/短暂发布；同日被上面的 WebView2 正式 2.0.0 取代，
+> 不再作为对外版本号。旧截图存档为 `面板截图-2.0.0-preview.png`。以下内容按原记录保留。
 
 **界面按 Apple HIG 的设计语言重构**（分组卡片、分段控件、层级与留白），不是上一版那种只调字号。
 
@@ -63,7 +167,7 @@
 
 * `py -3 device_panel.py --check` → 越界文字项 0（修了规格区两行文字重叠、曲线绘图区
   因解包顺序写错导致 y 轴标签跑到画布外 2 项）。
-* 渲染截图：`面板截图-2.0.0.png`。
+* 渲染截图：`面板截图-2.0.0-preview.png`（原 `面板截图-2.0.0.png`）。
 * 对比度用 WCAG 相对亮度公式复核过（DIM / FAINT 在 CARD 上、GREEN 在 #2a3d24 上）。
 
 ---

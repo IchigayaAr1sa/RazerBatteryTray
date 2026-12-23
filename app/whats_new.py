@@ -19,7 +19,12 @@ BULLET_RE = re.compile(r"^\s*[·•]\s*(.*)$")
 def base_dir() -> str:
     if getattr(sys, "frozen", False):
         return os.path.dirname(os.path.abspath(sys.executable))
-    return os.path.dirname(os.path.abspath(__file__))
+    here = os.path.dirname(os.path.abspath(__file__))
+    # 仓库布局：源码在 app/，面向用户的更新日志在上一级仓库根；发行包里仍在 exe 旁边。
+    for candidate in (here, os.path.dirname(here)):
+        if os.path.exists(os.path.join(candidate, "更新日志.txt")):
+            return candidate
+    return here
 
 
 def notes_path() -> str:

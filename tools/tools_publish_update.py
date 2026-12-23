@@ -15,9 +15,9 @@
 RAM 子账号只给这个 bucket 的 PutObject/GetObject 权限即可（见答复里的策略 JSON）。
 
 用法：
-    py -3 tools_publish_update.py --version 1.8 --notes "修了什么"
-    py -3 tools_publish_update.py --version 1.8 --build --notes "修了什么"   # 连构建一起
-    py -3 tools_publish_update.py --dry-run                                 # 只看要传什么
+    py -3 tools/tools_publish_update.py --version 2.0.0 --notes "修了什么"
+    py -3 tools/tools_publish_update.py --version 2.0.0 --build --notes "修了什么"   # 连构建一起
+    py -3 tools/tools_publish_update.py --dry-run                                     # 只看要传什么
 """
 
 import argparse
@@ -33,7 +33,8 @@ from email.utils import formatdate
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
+BASE_DIR = os.path.dirname(TOOLS_DIR)
 OSS_KEY_FILE = os.path.join(BASE_DIR, "keys", "oss_access.json")
 SIGN_KEY_FILE = os.path.join(BASE_DIR, "keys", "update_ed25519.key")
 
@@ -100,12 +101,10 @@ def run(cmd: list) -> None:
 
 def build_all() -> None:
     print("[1/4] 构建 exe …")
-    run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean",
-         "--windowed", "--onefile", "--name", "RazerBatteryTray",
-         "--icon", os.path.join("assets", "app_icon.ico"),
-         "--add-data", "assets;assets", "razer_tray.py"])
+    run([sys.executable, "-m", "PyInstaller", os.path.join("app", "RazerBatteryTray.spec"),
+         "--noconfirm", "--clean"])
     print("[2/4] 打发行包 …")
-    run([sys.executable, "build_release.py"])
+    run([sys.executable, os.path.join("tools", "build_release.py")])
 
 
 def main() -> int:
@@ -131,7 +130,7 @@ def main() -> int:
         raise SystemExit("找不到安装包：%s（先打包，或加 --build）" % zip_path)
 
     print("[3/4] 生成并签名 manifest …")
-    run([sys.executable, "tools_make_manifest.py", "--version", version,
+    run([sys.executable, os.path.join("tools", "tools_make_manifest.py"), "--version", version,
          "--zip", zip_path, "--notes", args.notes, "--out",
          os.path.join(BASE_DIR, "dist", "manifest.json")])
     manifest_path = os.path.join(BASE_DIR, "dist", "manifest.json")
