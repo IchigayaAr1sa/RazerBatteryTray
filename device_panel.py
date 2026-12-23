@@ -35,24 +35,24 @@ from PIL import Image, ImageTk
 # 主题
 # --------------------------------------------------------------------------- #
 
-BG = "#101014"
-CARD = "#18181d"
-CARD_EDGE = "#202027"
-CARD_HI = "#1e1e25"
-BTN = "#1a1a20"
-BUTTON_HI = "#26262e"
-TEXT = "#eceef3"
-DIM = "#9aa1ae"
-FAINT = "#838b99"
+BG = "#0b0b0f"
+CARD = "#16161b"
+CARD_EDGE = "#24242b"
+CARD_HI = "#1f1f26"
+BTN = "#1c1c22"
+BUTTON_HI = "#2a2a33"
+TEXT = "#f2f3f7"
+DIM = "#a6adb9"
+FAINT = "#8a92a0"
 GREEN = "#44d62c"
 GREEN_HI = "#7cef6b"
-GREEN_DARK = "#13210f"
+GREEN_DARK = "#1b3a17"
 GREEN_SOFT = "#9ff08a"
 AMBER = "#f2b33d"
 RED = "#f0574a"
 TRACK = "#26262f"
-GRID = "#1b1b21"
-LINE = "#26262e"
+GRID = "#202027"
+LINE = "#24242b"
 
 FONT_UI = "Microsoft YaHei UI"
 FONT_DISPLAY = "Segoe UI Variable Display"
@@ -70,7 +70,7 @@ ASSET_DIR = ASSET_DIRS[0]
 # 产品图按产品号缓存：assets/<productId>.png；没有就找 Razer 官方 CDN 抓一张
 CDN_URL = ("https://apps.razer.com/synapse/products/{pid}/ui/{pid}_{layout}"
            "/PluginImages/{pid}_{edition}_0_dashboard3x.avif")
-CDN_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) RazerBatteryTray/1.9.0"
+CDN_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) RazerBatteryTray/2.0.0"
 _MISS_DAYS = 7.0
 
 
@@ -187,27 +187,26 @@ def fetch_product_image(pid, timeout: float = 10.0) -> Optional[str]:
     return dst
 
 # 逻辑尺寸（96 DPI 下的像素），实际尺寸会乘以 SCALE
-BASE_W, BASE_H = 860, 636
+BASE_W, BASE_H = 860, 756
 SCALE = 1.0
 W, H = BASE_W, BASE_H
 
-# 扁平版面（逻辑坐标）：不再画卡片底色，只靠留白 + 1px 发丝线分段。
-# 每段仍是 (x1, y1, x2, y2) 的矩形，绘制函数里的坐标都按这个矩形算。
-SEC_BAT = (24, 76, 464, 222)       # 上段左栏：电量圆环 + 产品图 + 状态
-SEC_SPEC = (492, 76, 836, 222)     # 上段右栏：规格（两列）
-SEC_DPI = (24, 246, 836, 312)      # DPI 阶段（一行胶囊）
-SEC_CHART = (24, 336, 836, 480)    # 电量曲线
-SEC_USE = (24, 504, 836, 600)      # 使用时间与耗电
+# 2026-12-23 改版：Apple HIG 风格的分组卡片（grouped inset）。
+# 不再用发丝线切分区，而是每块内容放一张圆角卡（radius 18，无描边），
+# 卡与卡之间 10px 的呼吸；卡片内边距 20px。
+SEC_BAT = (20, 78, 840, 236)       # 电量：圆环 + 预计可用 + 产品图
+SEC_SPEC = (20, 246, 840, 350)     # 设备规格（两列 × 三行）
+SEC_DPI = (20, 360, 840, 448)      # DPI（分段控件）
+SEC_CHART = (20, 458, 840, 590)    # 电量曲线
+SEC_USE = (20, 600, 840, 716)      # 使用时间与耗电
 
-# 分段之间的发丝线
-SEP_YS = (68, 232, 322, 490)
-
-RING_SIZE = 128
-RING_CX, RING_CY = 96, 152
-TILE_BOX = (296, 88, 462, 214)     # 产品图位置
-SPEC_COL_X = (492, 660)            # 规格两列的左边界
-SPEC_ROW_Y = (104, 154, 204)       # 规格三行的基线
-CARD_MARGIN = 24
+RING_SIZE = 116
+RING_CX, RING_CY = 100, 158
+TILE_BOX = (600, 96, 800, 228)     # 产品图位置
+SPEC_COL_X = (40, 320, 590)             # 规格两列的左边界
+SPEC_ROW_Y = (288, 330)       # 规格三行的基线
+CARD_MARGIN = 20
+CARD_RADIUS = 18
 
 
 def s(value: float) -> int:
@@ -479,24 +478,26 @@ class Panel:
 
     # ---- 静态组件 ------------------------------------------------------ #
     def _btn(self, text, x, y, w, h, command):
+        """文字按钮：Apple 风格的 plain button —— 没有底、没有边，悬停变亮。"""
         x, y, w, h = s(x), s(y), s(w), s(h)
         tag = "btn%d" % id(command)
-        rect = round_rect(self.c, x, y, x + w, y + h, 8, fill=BTN, outline="", tags=(tag,))
-        self.c.create_text(x + w / 2, y + h / 2 + s(1), text=text, fill=DIM,
-                           font=(FONT_UI, 10), tags=(tag,))
+        # 透明底矩形只负责接收点击（空 fill 的矩形在 Tk 里点不到）
+        self.c.create_rectangle(x, y, x + w, y + h, fill=BG, outline="", tags=(tag,))
+        txt = self.c.create_text(x + w / 2, y + h / 2, text=text, fill=DIM,
+                                 font=(FONT_UI, 11), tags=(tag,))
         self.c.tag_bind(tag, "<Button-1>", lambda e: command())
-        self.c.tag_bind(tag, "<Enter>", lambda e: (self.c.itemconfig(rect, fill=BUTTON_HI),
+        self.c.tag_bind(tag, "<Enter>", lambda e: (self.c.itemconfig(txt, fill=TEXT),
                                                    self.c.config(cursor="hand2")))
-        self.c.tag_bind(tag, "<Leave>", lambda e: (self.c.itemconfig(rect, fill=BTN),
+        self.c.tag_bind(tag, "<Leave>", lambda e: (self.c.itemconfig(txt, fill=DIM),
                                                    self.c.config(cursor="")))
 
     def _build_static(self):
         c = self.c
-        pad = s(24)
-        self.t_name = c.create_text(pad, s(22), anchor="w", text="Razer 鼠标",
-                                    fill=TEXT, font=(FONT_UI, 16))
-        self.t_sub = c.create_text(pad, s(46), anchor="w", text="正在读取设备信息…",
-                                   fill=FAINT, font=(FONT_UI, 10))
+        pad = s(28)
+        self.t_name = c.create_text(pad, s(30), anchor="w", text="Razer 鼠标",
+                                    fill=TEXT, font=(FONT_UI, 20))
+        self.t_sub = c.create_text(pad, s(56), anchor="w", text="正在读取设备信息…",
+                                   fill=DIM, font=(FONT_UI, 11))
 
         self.card_bat = tuple(s(v) for v in SEC_BAT)
         self.card_info = tuple(s(v) for v in SEC_SPEC)
@@ -504,89 +505,93 @@ class Panel:
         self.card_chart = tuple(s(v) for v in SEC_CHART)
         self.card_week = tuple(s(v) for v in SEC_USE)
 
-        # 扁平：分区靠 1px 发丝线，不再铺卡片底色
-        for y in SEP_YS:
-            c.create_line(pad, s(y), s(BASE_W - 24), s(y), fill=LINE)
+        # 分组卡片：一块内容一张圆角卡（grouped inset），没有描边
+        for box in (self.card_bat, self.card_info, self.card_dpi,
+                    self.card_chart, self.card_week):
+            round_rect(c, box[0], box[1], box[2], box[3], CARD_RADIUS,
+                       fill=CARD, outline="")
 
-        # ---- 上段左栏：电量 ---------------------------------------------- #
+        # ---- 电量 -------------------------------------------------------- #
         size = s(RING_SIZE)
         cx, cy = s(RING_CX), s(RING_CY)
         self.ring_box = (cx - size / 2, cy - size / 2, cx + size / 2, cy + size / 2)
-        self.t_pct = c.create_text(cx, cy - s(2), text="--", fill=TEXT,
-                                   font=(FONT_NUM, 32))
-        self.t_pct_unit = c.create_text(cx, cy + s(18), text="%", fill=FAINT, anchor="sw",
-                                        font=(FONT_NUM, 11))
-        tx = s(178)
-        self.t_state = c.create_text(tx, s(112), anchor="w", text="等待数据",
-                                     fill=DIM, font=(FONT_UI, 10))
-        c.create_text(tx, s(146), anchor="w", text="预计可用",
-                      fill=FAINT, font=(FONT_UI, 10))
-        self.t_est = c.create_text(tx, s(170), anchor="w", text="—",
-                                   fill=TEXT, font=(FONT_UI, 14))
-        self.t_when = c.create_text(tx, s(196), anchor="w", text="",
-                                    fill=FAINT, font=(FONT_UI, 10))
+        self.t_pct = c.create_text(cx, cy - s(4), text="--", fill=TEXT,
+                                   font=(FONT_NUM, 34))
+        self.t_pct_unit = c.create_text(cx, cy + s(20), text="%", fill=FAINT, anchor="sw",
+                                        font=(FONT_NUM, 12))
+        tx = s(190)
+        c.create_text(tx, s(112), anchor="w", text="预计可用", fill=DIM,
+                      font=(FONT_UI, 11))
+        self.t_est = c.create_text(tx, s(148), anchor="w", text="—", fill=TEXT,
+                                   font=(FONT_UI, 24))
+        self.t_est_hint = c.create_text(tx, s(176), anchor="w", text="", fill=FAINT,
+                                        font=(FONT_UI, 10))
+        self.t_state = c.create_text(tx, s(202), anchor="w", text="等待数据", fill=DIM,
+                                     font=(FONT_UI, 11))
+        self.t_when = c.create_text(tx, s(222), anchor="w", text="", fill=FAINT,
+                                    font=(FONT_UI, 10))
 
-        # 产品图（不画边框，只垫一层柔光融进背景）
+        # 产品图（不画边框）
         self.tile = tuple(s(v) for v in TILE_BOX)
         self._mouse_item = None
         self._glow_item = None
         self._sil_items = []
 
-        # ---- 上段右栏：规格（2×2 + 一行通栏） ---------------------------- #
+        # ---- 规格：两列 × 三行 ------------------------------------------- #
         self.info_items = []
-        slots = ((SPEC_COL_X[0], SPEC_ROW_Y[0]), (SPEC_COL_X[1], SPEC_ROW_Y[0]),
-                 (SPEC_COL_X[0], SPEC_ROW_Y[1]), (SPEC_COL_X[1], SPEC_ROW_Y[1]),
-                 (SPEC_COL_X[0], SPEC_ROW_Y[2]))
-        for colx, rowy in slots:
-            key = c.create_text(s(colx), s(rowy - 17), anchor="w", text="",
-                                fill=FAINT, font=(FONT_UI, 10))
-            val = c.create_text(s(colx), s(rowy), anchor="w", text="",
-                                fill=TEXT, font=(FONT_UI, 11))
-            self.info_items.append((key, val))
+        for rowy in SPEC_ROW_Y:
+            for colx in SPEC_COL_X:
+                key = c.create_text(s(colx), s(rowy - 18), anchor="w", text="",
+                                    fill=FAINT, font=(FONT_UI, 11))
+                val = c.create_text(s(colx), s(rowy), anchor="w", text="",
+                                    fill=TEXT, font=(FONT_UI, 13))
+                self.info_items.append((key, val))
 
-        # ---- DPI 阶段 ---------------------------------------------------- #
-        c.create_text(pad, s(258), anchor="w", text="DPI 灵敏度阶段",
-                      fill=DIM, font=(FONT_UI, 10))
-        self.t_dpi_note = c.create_text(s(BASE_W - 24), s(258), anchor="e", text="",
+        # ---- DPI：分段控件 ---------------------------------------------- #
+        c.create_text(s(40), s(384), anchor="w", text="DPI 灵敏度", fill=DIM,
+                      font=(FONT_UI, 11))
+        self.t_dpi_note = c.create_text(s(820), s(384), anchor="e", text="",
                                         fill=FAINT, font=(FONT_UI, 10))
+        self._dpi_track = (s(40), s(398), s(820), s(434))
+        round_rect(c, self._dpi_track[0], self._dpi_track[1],
+                   self._dpi_track[2], self._dpi_track[3], 10,
+                   fill="#1c1c23", outline="")
 
         # ---- 电量曲线 ---------------------------------------------------- #
-        c.create_text(pad, s(348), anchor="w", text="电量记录",
-                      fill=DIM, font=(FONT_UI, 10))
+        c.create_text(s(40), s(480), anchor="w", text="电量记录", fill=DIM,
+                      font=(FONT_UI, 11))
         self._range_buttons = {}
         for i, (key, label) in enumerate((("24h", "24 小时"), ("7d", "7 天"),
                                           ("all", "全部"))):
-            bx = s(92) + i * s(60)
-            by = s(336)
-            self._range_buttons[key] = self._chip(bx, by, s(56), s(26), label,
+            bx = s(100) + i * s(54)
+            self._range_buttons[key] = self._chip(bx, s(464), s(52), s(24), label,
                                                   lambda k=key: self._set_range(k))
-        self.t_chart_note = c.create_text(s(BASE_W - 24), s(348), anchor="e", text="",
+        self.t_chart_note = c.create_text(s(820), s(480), anchor="e", text="",
                                           fill=FAINT, font=(FONT_UI, 10))
 
         # ---- 使用时间与耗电 ---------------------------------------------- #
-        c.create_text(pad, s(516), anchor="w", text="使用时间与耗电",
-                      fill=DIM, font=(FONT_UI, 10))
-        self.t_week_note = c.create_text(s(BASE_W - 24), s(516), anchor="e", text="",
+        c.create_text(s(40), s(622), anchor="w", text="使用时间与耗电", fill=DIM,
+                      font=(FONT_UI, 11))
+        self.t_week_note = c.create_text(s(820), s(622), anchor="e", text="",
                                          fill=FAINT, font=(FONT_UI, 10))
-        # 两种查看口径：按自然日 / 按充电轮（充满→下次充满算一轮）
         self._usage_buttons = {}
         for i, (key, label) in enumerate((("day", "按天"), ("cycle", "按轮"))):
-            bx = s(128) + i * s(56)
-            self._usage_buttons[key] = self._chip(bx, s(503), s(52), s(26), label,
+            bx = s(168) + i * s(54)
+            self._usage_buttons[key] = self._chip(bx, s(606), s(52), s(24), label,
                                                   lambda k=key: self._set_usage_mode(k))
         self._week_items = []
         self._usage_slots = []
         for i in range(4):
-            x = s(24 + 148 * i)
-            k = c.create_text(x, s(534), anchor="w", text="", fill=FAINT,
+            x = s(40 + 150 * i)
+            k = c.create_text(x, s(650), anchor="w", text="", fill=FAINT,
                               font=(FONT_UI, 10))
-            v = c.create_text(x, s(558), anchor="w", text="", fill=TEXT,
-                              font=(FONT_NUM, 15))
+            v = c.create_text(x, s(678), anchor="w", text="", fill=TEXT,
+                              font=(FONT_NUM, 20))
             self._usage_slots.append((k, v))
-        self.t_usage_note = c.create_text(s(24), s(588), anchor="w", text="",
+        self.t_usage_note = c.create_text(s(40), s(702), anchor="w", text="",
                                           fill=FAINT, font=(FONT_UI, 10))
 
-        self.t_footer = c.create_text(s(24), H - s(18), anchor="w", text="", fill=FAINT,
+        self.t_footer = c.create_text(s(28), H - s(16), anchor="w", text="", fill=FAINT,
                                       font=(FONT_UI, 10))
 
         # 鼠标悬停查看某个点的数值
@@ -610,8 +615,8 @@ class Panel:
         """小胶囊按钮（用于时间范围切换）。"""
         c = self.c
         tag = "chip%d" % id(command)
-        rect = round_rect(c, x, y, x + w, y + h, 6, fill=CARD_HI,
-                          outline=CARD_EDGE, tags=(tag,))
+        rect = round_rect(c, x, y, x + w, y + h, 8, fill="#1c1c23",
+                          outline="", tags=(tag,))
         text = c.create_text(x + w / 2, y + h / 2, text=label, fill=FAINT,
                              font=(FONT_UI, 10), tags=(tag,))
         c.tag_bind(tag, "<Button-1>", lambda e: command())
@@ -632,9 +637,9 @@ class Panel:
     def _update_usage_buttons(self):
         for key, items in self._usage_buttons.items():
             active = key == self._usage_mode
-            self.c.itemconfig(items["rect"], fill=GREEN_DARK if active else CARD_HI,
-                              outline=GREEN if active else CARD_EDGE)
-            self.c.itemconfig(items["text"], fill=GREEN if active else FAINT)
+            self.c.itemconfig(items["rect"], fill="#2a3d24" if active else "#1c1c23",
+                              outline="")
+            self.c.itemconfig(items["text"], fill=TEXT if active else DIM)
 
     def _set_range(self, key: str) -> None:
         _log("曲线范围 -> %s" % key)
@@ -648,9 +653,9 @@ class Panel:
     def _update_range_buttons(self):
         for key, items in self._range_buttons.items():
             active = key == self._range
-            self.c.itemconfig(items["rect"], fill=GREEN_DARK if active else CARD_HI,
-                              outline=GREEN if active else CARD_EDGE)
-            self.c.itemconfig(items["text"], fill=GREEN if active else FAINT)
+            self.c.itemconfig(items["rect"], fill="#2a3d24" if active else "#1c1c23",
+                              outline="")
+            self.c.itemconfig(items["text"], fill=TEXT if active else DIM)
 
     # ---- 产品图 -------------------------------------------------------- #
     def _device_pid(self) -> Optional[str]:
@@ -835,17 +840,17 @@ class Panel:
         else:
             label, color = ("充电中" if r.charging else "已连接"), GREEN
 
-        pill_w = s(24) + self._font(FONT_UI, 8).measure(label) + s(14)
+        pill_w = s(24) + self._font(FONT_UI, 10).measure(label) + s(14)
         name_max = s(580) - s(24) - pill_w - s(16)
-        name, size = self._fit(name, FONT_UI, 16, name_max, min_size=10)
+        name, size = self._fit(name, FONT_UI, 20, name_max, min_size=12)
         c.itemconfig(self.t_name, text=name, font=(FONT_UI, size))
-        sub, ssize = self._fit(" · ".join(bits) or "正在读取设备信息…", FONT_UI, 9,
-                               s(580) - s(24) - pill_w)
+        sub, ssize = self._fit(" · ".join(bits) or "正在读取设备信息…", FONT_UI, 11,
+                               s(580) - s(28) - pill_w)
         c.itemconfig(self.t_sub, text=sub, font=(FONT_UI, ssize))
 
         bbox = c.bbox(self.t_name)
         x = min((bbox[2] + s(12)) if bbox else s(240), s(580) - pill_w)
-        y = s(22)
+        y = s(30)
         for item in self._pill_items:
             c.delete(item)
         self._pill_items = []
@@ -917,8 +922,8 @@ class Panel:
                 # 设备拔掉/没在刷新时只剩旧日志，别把几个月前的读数当成"现在的电量"
                 state = "数据过时（%s）" % r.describe()
                 when = r.when.strftime("最后 %m-%d %H:%M")
-        state, ssize = self._fit(state, FONT_UI, 9, s(112), min_size=8)
-        when, wsize = self._fit(when, FONT_UI, 8, s(112), min_size=7)
+        state, ssize = self._fit(state, FONT_UI, 11, s(300), min_size=9)
+        when, wsize = self._fit(when, FONT_UI, 10, s(300), min_size=9)
         c.itemconfig(self.t_state, text=state, font=(FONT_UI, ssize),
                      fill=AMBER if (r is not None and r.stale)
                      else (color if level is not None else DIM))
@@ -927,9 +932,12 @@ class Panel:
         # 预计可用：主值一行大字，来源提示（按最近 24 小时…）留到悬停/日志里，版面不塞第二行
         est = self._remaining_text()
         main = est.split("（", 1)[0]
-        main, msize = self._fit(main, FONT_UI, 14, s(112), min_size=10)
+        main, msize = self._fit(main, FONT_UI, 24, s(300), min_size=14)
         c.itemconfig(self.t_est, text=main, font=(FONT_UI, msize),
                      fill=DIM if main in ("—", "数据不足") else TEXT)
+        hint = est.split("（", 1)[1].rstrip("）") if "（" in est else ""
+        hint, hsize = self._fit(hint, FONT_UI, 10, s(300), min_size=9)
+        c.itemconfig(self.t_est_hint, text=hint, font=(FONT_UI, hsize))
 
     # -- 设备信息
     def _remaining_text(self) -> str:
@@ -990,14 +998,13 @@ class Panel:
             conn = "2.4GHz 无线接收器"
         rows = [("固件版本", fw),
                 ("报告率", self._polling_text()),
-                ("DPI 范围", rng + (" · 步进 %s" % step if step else "")),
+                ("DPI 范围", rng),
                 ("连接方式", conn),
-                ("当前配置", active_name or "-")]
-        for i, ((key_item, val_item), (k, v)) in enumerate(zip(self.info_items, rows)):
+                ("当前配置", active_name or "-"),
+                ("DPI 步进", ("%s · %s" % (step, axes)) if step else axes)]
+        for (key_item, val_item), (k, v) in zip(self.info_items, rows):
             c.itemconfig(key_item, text=k)
-            # 前四个是两列并排，最后一个通栏，能放长名字
-            avail = s(320) if i == 4 else s(150)
-            text, size = self._fit(str(v), FONT_UI, 11, avail, min_size=9)
+            text, size = self._fit(str(v), FONT_UI, 13, s(250), min_size=11)
             c.itemconfig(val_item, text=text, font=(FONT_UI, size))
 
         if self.info:
@@ -1010,7 +1017,7 @@ class Panel:
                       % (src, ver))
         else:
             footer = "未找到 Razer Synapse 4 的设备日志"
-        footer, fsize = self._fit(footer, FONT_UI, 8, W - s(40))
+        footer, fsize = self._fit(footer, FONT_UI, 10, W - s(56))
         c.itemconfig(self.t_footer, text=footer, font=(FONT_UI, fsize))
 
     # -- DPI 阶段
@@ -1029,7 +1036,6 @@ class Panel:
                 break
         if dpi is None and profiles:
             dpi = profiles[0].get("dpiStages")
-        # 切换档位只写独立日志行、不重写设备快照：状态行比快照新就用状态行的
         snap_when = (self.info or {}).get("when")
         state_when = dpi_state.get("when")
         use_state = (dpi_state.get("active") is not None
@@ -1043,50 +1049,40 @@ class Panel:
             stages = (dpi or {}).get("stages") or []
         dpi_when = state_when if use_state else snap_when
         if not stages:
-            self._dpi_items.append(c.create_text(self.card_dpi[0] + s(18),
-                                                 self.card_dpi[1] + s(60), anchor="w",
-                                                 text="未读取到 DPI 阶段（在 Synapse 里改过设置后点「刷新」）",
-                                                 fill=FAINT, font=(FONT_UI, 10)))
+            self._dpi_items.append(c.create_text(
+                self.card_dpi[0] + s(40), self.card_dpi[1] + s(44), anchor="w",
+                text="未读取到 DPI 阶段（在 Synapse 里改过设置后点「刷新」）",
+                fill=FAINT, font=(FONT_UI, 11)))
             c.itemconfig(self.t_dpi_note, text="")
             return
         note_text = "当前第 %d 档 · 共 %d 档" % (active, len(stages))
         if dpi_when:
-            note_text += " · 档位更新 %s" % dpi_when.strftime("%H:%M:%S")
-        note, nsize = self._fit(note_text, FONT_UI, 8, s(320))
+            note_text += " · 更新 %s" % dpi_when.strftime("%H:%M:%S")
+        note, nsize = self._fit(note_text, FONT_UI, 10, s(420))
         c.itemconfig(self.t_dpi_note, text=note, font=(FONT_UI, nsize))
-        # 扁平胶囊：激活档只染一层淡绿底 + 绿字，不再画边框/竖条
-        gap = s(8)
-        inner = s(BASE_W - 48)
-        cw = int((inner - gap * 4) / 5)
-        ch = s(42)
-        x0, y0 = self.card_dpi[0], s(266)
+
+        # 分段控件：一条轨道，五个等宽段，选中的那段有填充
+        x0, y0, x1, y1 = self._dpi_track
+        padi = s(3)
+        inner = (x1 - x0) - padi * 2
+        cw = int(inner / 5)
+        cy = (y0 + y1) / 2
         for i, st in enumerate(stages[:5]):
-            x = x0 + i * (cw + gap)
+            x = x0 + padi + i * cw
             hidden = not st.get("visible", True)
             is_active = (i + 1) == active
-            self._dpi_items.append(round_rect(
-                c, x, y0, x + cw, y0 + ch, 9,
-                fill="#1b2e17" if is_active else "#15151a", outline=""))
+            if is_active:
+                self._dpi_items.append(round_rect(
+                    c, x, y0 + padi, x + cw, y1 - padi, 8, fill="#2a3d24", outline=""))
             gx, gy = st.get("x"), st.get("y")
             value = str(gx) if gx == gy else "%s×%s" % (gx, gy)
-            label, lsize = self._fit("第 %d 档" % (i + 1), FONT_UI, 7, cw - s(28))
-            self._dpi_items.append(c.create_text(x + s(14), y0 + s(12), anchor="w",
-                                                 text=label, font=(FONT_UI, lsize),
-                                                 fill=GREEN if is_active else FAINT))
-            value, vsize = self._fit(value, FONT_NUM, 15, cw - s(58),
-                                     min_size=9)
-            self._dpi_items.append(c.create_text(x + s(14), y0 + s(29), anchor="w",
-                                                 text=value,
-                                                 font=(FONT_NUM, vsize),
-                                                 fill=FAINT if hidden else TEXT))
-            self._dpi_items.append(c.create_text(x + cw - s(14), y0 + s(29), anchor="e",
-                                                 text="DPI", fill=FAINT,
-                                                 font=(FONT_NUM, 9)))
+            value, vsize = self._fit(value, FONT_NUM, 15, cw - s(16), min_size=10)
+            self._dpi_items.append(c.create_text(
+                x + cw / 2, cy, text=value, font=(FONT_NUM, vsize),
+                fill=(TEXT if is_active else (FAINT if hidden else DIM))))
             if hidden:
-                badge, bsize = self._fit("未启用", FONT_UI, 7, cw - s(28))
-                self._dpi_items.append(c.create_text(x + cw - s(14), y0 + s(12),
-                                                     anchor="e", text=badge,
-                                                     font=(FONT_UI, bsize), fill=FAINT))
+                self._dpi_items.append(c.create_text(
+                    x + cw / 2, cy, text="", font=(FONT_UI, 9)))
 
     # -- 电量曲线
     def _range_points(self, history: list) -> list:
@@ -1122,8 +1118,7 @@ class Panel:
         self._clear_hover()
         history = list(getattr(self.watcher, "history", []) or [])
         x1, y1, x2, y2 = self.card_chart
-        left, right = x1 + s(44), x2 - s(18)
-        top, bottom = y1 + s(34), y2 - s(24)
+        left, top, right, bottom = self._chart_plot_box()
         for lvl in (0, 25, 50, 75, 100):
             yy = bottom - (bottom - top) * lvl / 100.0
             self._chart_items.append(c.create_line(left, yy, right, yy, fill=GRID))
@@ -1200,7 +1195,7 @@ class Panel:
     # -- 曲线交互：滚轮缩放、拖动平移、双击回到全览
     def _chart_plot_box(self):
         x1, y1, x2, y2 = self.card_chart
-        return x1 + s(44), y1 + s(34), x2 - s(18), y2 - s(24)
+        return x1 + s(52), y1 + s(44), x2 - s(20), y2 - s(28)
 
     def _chart_full_span(self):
         pts = self._range_points(list(getattr(self.watcher, "history", []) or []))
@@ -1372,7 +1367,7 @@ class Panel:
         base_y = y2 - s(16)
         bar_w, gap = s(20), s(10)
         span_w = bar_w * 7 + gap * 6
-        left = x2 - span_w - s(8)
+        left = x2 - span_w - s(20)
         if total == 0:
             self._week_items.append(c.create_text(
                 left + span_w / 2, (base_y - s(20)),
@@ -1443,7 +1438,7 @@ class Panel:
         base_y = y2 - s(16)
         bar_w, gap = s(20), s(10)
         span_w = bar_w * 7 + gap * 6
-        left = x2 - span_w - s(8)
+        left = x2 - span_w - s(20)
         for i, (st, en, drop, low) in enumerate(rows):
             bx = left + i * (bar_w + gap)
             h = max(2, int(s(38) * drop / 100.0))

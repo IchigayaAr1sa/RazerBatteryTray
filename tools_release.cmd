@@ -1,18 +1,13 @@
 @echo off
 setlocal EnableExtensions
 rem ============================================================
-rem  One-shot release pipeline, so no step gets skipped.
-rem  (2026-11-27 mistake: rebuilt with PyInstaller but forgot
-rem   build_release.py, so the installer copied the OLD exe.)
-rem
-rem  Usage:
-rem    tools_release.cmd                 build + package only
-rem    tools_release.cmd install         ... then install locally
-rem    tools_release.cmd publish         ... then upload to OSS
-rem    tools_release.cmd install publish all steps
-rem
-rem  File is saved as GBK + CRLF on purpose: cmd.exe misparses
-rem  LF-only files and non-ASCII text under code page 936.
+rem  One-shot release pipeline (ASCII-only, CRLF).
+rem  Steps: PyInstaller build -> build_release.py -> verify the
+rem  packaged exe is fresh -> [install] / [publish].
+rem  Usage: tools_release.cmd [install] [publish]
+rem  Kept ASCII-only: cmd.exe misreads non-ASCII batch lines when
+rem  the console code page is 65001. The installer is called via
+rem  tools_install.py (Chinese file name stays in Python).
 rem ============================================================
 set "ROOT=%~dp0"
 pushd "%ROOT%"
@@ -56,11 +51,9 @@ exit /b 0
 
 :do_install
 echo.
-echo [extra] Install to %LOCALAPPDATA%\RazerBatteryTray
-pushd "dist\RazerBatteryTray-%VER%"
-call "°²×°.cmd" <nul
-popd
-chcp 936 >nul
+echo [extra] Install locally
+py -3 tools_install.py %VER%
+if errorlevel 1 goto :fail
 goto :eof
 
 :do_publish
