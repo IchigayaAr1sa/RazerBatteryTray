@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Security vulnerability
-    url: https://github.com/1chigayaAr1sa/RazerBatteryTray/security/advisories/new
+    url: https://github.com/IchigayaAr1sa/RazerBatteryTray/security/advisories/new
     about: Report vulnerabilities and leaked credentials privately. Do not paste live secrets into a public issue.
   - name: Support / usage questions
-    url: https://github.com/1chigayaAr1sa/RazerBatteryTray/discussions
+    url: https://github.com/IchigayaAr1sa/RazerBatteryTray/discussions
     about: Ask usage questions or share setups (Discussions may be enabled after repository creation).
