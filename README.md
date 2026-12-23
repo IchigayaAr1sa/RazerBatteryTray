@@ -1,116 +1,148 @@
 # RazerBatteryTray
 
-A native-feeling **Windows battery tray and device panel for Razer wireless mice**, powered by the logs Razer Synapse 4 already writes locally. Lightweight Python core, a WebView2 device panel, signed automatic updates, no telemetry.
+简体中文 | [English](README.en.md)
 
-![RazerBatteryTray 2.0.0 device panel](<docs/screenshots/面板截图-2.0.0.png>)
+一个观感接近原生 Windows 体验的**雷蛇无线鼠标电量托盘与设备面板**。它直接读取 Razer Synapse 4 已经写在本机的日志，不修改任何鼠标设置。核心用轻量 Python 实现，设备面板基于 WebView2，提供可选的多种状态栏小组件风格和带签名的自动更新，并且没有遥测。
 
-> **Unofficial project / 非官方项目.** Not affiliated with, endorsed by or sponsored by Razer Inc. “Razer”, “DeathAdder”, “Synapse” and product imagery belong to their respective owners and are **not** MIT-licensed. See [`NOTICE.md`](NOTICE.md).
+![RazerBatteryTray 2.0.0 设备面板](<docs/screenshots/面板截图-2.0.0.png>)
 
-## Project status
+![RazerBatteryTray 2.0.1 外观设置：与主界面统一的 WebView2 设置浮层](<docs/screenshots/外观设置-2.0.1.png>)
 
-- **Current stable: 2.0.0** — the WebView2 device panel shipped as the official 2.0 release.
-- **Platform:** Windows 11 (primary); Windows 10 is supported in code, with WebView2 Runtime required for the new panel. Without WebView2/pywebview the app falls back to the legacy Tk panel.
-- **Data source:** Razer Synapse 4 local logs only. This is a **read-only, Razer-only** project today.
-- **Other brands:** not supported yet. The maintainer does not own non-Razer hardware, so no untested brand adapters are shipped. See [`docs/open-source/ROADMAP.md`](docs/open-source/ROADMAP.md) for the long-term, community-driven direction.
+> **先说清楚：这是一个业余爱好项目。** RazerBatteryTray 是作者利用业余时间开发和维护的个人项目，背后没有公司或专职团队，也没有 SLA、工单时限、“一定会回复”或“一定会支持某个型号”的承诺。作者只是觉得它可能对别人有用，所以开源分享出来。欢迎 Issue 和 Pull Request，但请理解回复与排期可能很慢，甚至可能没有精力处理。
+>
+> **非官方项目。** 本项目与 Razer Inc. 没有从属、授权、赞助或背书关系。“Razer”“DeathAdder”“Synapse”等名称、商标及官方产品图片归各自权利人所有，**不在 MIT 授权范围内**。详见 [`NOTICE.md`](NOTICE.md)。
 
-### Compatibility today
+## 项目现状
 
-| Device | Status | Notes |
+- **当前版本：2.0.1。** 在 2.0 的 WebView2 设备面板基础上，把任务栏电量小组件升级为默认的「曜石仪表」视觉（`signature`；`auto` 跟随托盘配色，保留 `ring` 经典细圆环），并把原本独立的 Tk 外观设置升级为 WebView2 主界面内的设置浮层。上方截图为 2.0.0 的主面板（中文界面），2.0.1 的外观设置预览见下文。
+- **支持平台：** 主要验证 Windows 11；代码同时支持 Windows 10。新的 WebView2 面板需要系统安装 WebView2 Runtime；如果缺少 WebView2 或 pywebview，程序会自动回退到旧版 Tk 面板。
+- **数据来源：** 目前**只读取 Razer Synapse 4 写在本机的日志**。现阶段这是一个**只读、只面向雷蛇**的工具。
+- **其他品牌：** **暂不支持。** Logitech（罗技）、SteelSeries（赛睿）、Corsair（海盗船）、Microsoft（微软）、Keychron、通用 HID 设备等非雷蛇品牌目前都没有适配器，也不声称能够使用。维护者手上没有这些品牌的硬件，因此不会发布未经实机验证的适配器。欢迎参考[其他品牌与贡献者工具](#其他品牌与贡献者工具)和[路线图](docs/open-source/ROADMAP.md)。
+
+### 当前兼容性
+
+| 设备 | 当前状态 | 说明 |
 |---|---|---|
-| Razer DeathAdder V4 Pro / 炼狱蝰蛇 V4 专业版 (product 190) | Primary tested device | Battery, estimated runtime, history, usage, DPI stages, firmware and specs verified; the 2.0.0 WebView2 panel was validated on this mouse. |
-| Razer Viper V2 Pro / 毒蝰 V2 专业版 (product 165) | Recognized in earlier testing | Historical support for compatible Synapse logs; not the primary 2.0.0 UI validation device. |
-| Other Razer models | Best-effort / unknown | May work if Synapse writes similarly structured logs and exposes the same fields; not guaranteed. Please file a device compatibility report. |
-| Logitech, SteelSeries, Corsair, Microsoft, Keychron, generic HID, etc. | Not supported | No adapters implemented or verified. Contributions with real hardware are welcome. |
+| Razer DeathAdder V4 Pro / 炼狱蝰蛇 V4 专业版（产品 ID 190） | 主要测试设备 | 电量、预计可用时间、历史、使用统计、DPI 档位、固件与规格均已验证；2.0.0 的 WebView2 设备面板在这款鼠标上完成验证。 |
+| Razer Viper V2 Pro / 毒蝰 V2 专业版（产品 ID 165） | 早期测试中可识别 | 对结构兼容的 Synapse 日志提供过历史支持；不是 2.0 界面验证的主要设备。 |
+| 其他雷蛇型号 | 尽力而为 / 未知 | 如果 Synapse 写出了结构相近的日志并提供相同字段，可能可以使用，但不保证。欢迎提交设备兼容性报告。 |
+| Logitech、SteelSeries、Corsair、Microsoft、Keychron、通用 HID 等 | **暂不支持** | 没有实现或验证过任何适配器。如果你有对应硬件，可以协助收集脱敏证据，供未来可能实现的只读适配器参考。 |
 
-This tool does not bypass device security, talk to HID feature reports for battery data, or change DPI, polling rate, macros or firmware. Synapse remains the source of truth and must be installed and have run at least once.
+一句话总结：**目前只支持本机的 Razer Synapse 4 日志**；主要测试型号是炼狱蝰蛇 V4 专业版，其他雷蛇型号属于尽力而为；**其他品牌尚未支持，维护者也没有这类硬件**，请勿把本项目理解为通用外设电量工具。Synapse 才是数据的源头，必须已安装并至少运行过一次。
 
-## Features
+程序不会绕过设备安全机制，不会为了读取电量而向 HID 设备发送特性报告等请求，也不会修改 DPI、轮询率、宏或固件。它只读取 Synapse 已经写入本机的数据。
 
-- **Tray icon + optional taskbar widget** showing live battery level, with low/critical/full notifications and charging state.
-- **Device panel (WebView2):** large battery ring, estimated remaining runtime with the estimation source, product artwork, six device specs, DPI preset strip (display only), smooth battery-history chart with hover values, usage and drain statistics.
-- **Battery trend:** 24 hours / 7 days / all history, up to 1,000 locally kept points; adaptive axis, smooth area curve, hover crosshair.
-- **Insights:** today / yesterday / 7-day average / previous-week average, daily drain bars, and by-charge-cycle view (drain, duration, bars).
-- **Smart charging/discharging estimates** from recent discharge rate blended with learned history; clear labels when data is insufficient or stale.
-- **Signed auto-updates:** Ed25519-signed manifest + SHA-256 verification; onedir PyInstaller build with a rollback-capable applier.
-- **Legacy fallback UI** (`--panel-tk` or config `web_panel: false`) and non-resizable Tk panel retained for machines without WebView2.
-- **Privacy by design:** local processing, no analytics/ads/log upload.
+2.0.1 任务栏电量组件（上排为 2.0.0，下排为新版「曜石仪表」；离屏原生 DPI 渲染预览）：
 
-Screens and what changed: [`CHANGELOG.md`](CHANGELOG.md) · user-facing Chinese notes: [`更新日志.txt`](更新日志.txt).
+![曜石仪表任务栏电量组件与悬停卡片预览](docs/screenshots/taskbar-widget-2.0.1-preview.png)
 
-## Installation
+## 主要功能
 
-### Packaged build (recommended for users)
+- **托盘图标与可选状态栏/任务栏小组件：** 实时显示电量，支持低电量、严重低电量和充满提醒，以及充电状态显示。2.0.1 重新设计了任务栏电量胶囊与悬停卡片：石墨质感底、分段着色的电池图形、清晰的大号电量数字与强调色百分号；充放电、低电量和未知状态各有独立视觉，支持 100%–200% DPI。默认 `signature`（曜石仪表），`auto` 让强调色跟随托盘配色，`ring` 保留经典细圆环。
+- **统一的外观设置：** 点击主面板的「外观」会在同一个 WebView2 窗口内打开精致的设置浮层，图标样式、配色、透明底、显示位置与小组件风格即时预览并立即生效；从托盘菜单打开「外观设置」也会直接停在同一个界面，不再弹出风格割裂的独立 Tk 窗口（仅在缺少 WebView2 时回退旧 Tk 设置）。
+- **设备面板（WebView2）：** 大号电量圆环、预计可用时间及其估算依据、产品外观图、六项设备规格、DPI 档位条（仅展示）、可悬停查看数值的电量历史曲线，以及使用与耗电统计。
+- **电量趋势：** 支持 24 小时、7 天和全部历史，本机最多保留 1,000 个记录点；坐标轴自适应，曲线平滑填充，悬停显示十字线与数值。
+- **使用洞察：** 今天、昨天、7 日均值、上周均值，按天耗电柱状图，以及按充电周期查看耗电、时长和柱状图。
+- **智能充放电估算：** 将近期的放电速度与已学习的历史数据融合；数据不足或已经过时时会明确标注。
+- **带签名的自动更新：** Ed25519 签名的更新清单加 SHA-256 校验；PyInstaller onedir 打包，更新器支持回滚。
+- **旧版回退界面：** 没有 WebView2 的电脑仍可使用旧 Tk 面板（`--panel-tk` 或配置 `web_panel: false`）。
+- **隐私优先：** 数据只在本机处理，不包含统计、广告或日志上传。
+- **公开的贡献者工具：** `tools/` 下提供面向其他品牌的只读证据收集脚本；它不属于运行时，也不会打包进发行版。
 
-Official 2.0.0 binaries are published through the project's signed update channel and GitHub Releases once available. Download/extract the release archive, run `安装.cmd` (Installer), or launch `RazerBatteryTray.exe` directly from the extracted folder. Windows 11 includes WebView2 Runtime; if it is missing on Windows 10, install Microsoft Edge WebView2 Runtime or the app will use its legacy Tk panel.
+各版本变化：英文见 [`CHANGELOG.md`](CHANGELOG.md)，中文用户向说明见 [`更新日志.txt`](更新日志.txt)。
 
-Runtime data lives in `%LOCALAPPDATA%\RazerBatteryTray` (history, usage, config, logs). Updating over an existing install keeps that data.
+## 安装
 
-### From source
+### 发行包（普通用户推荐）
 
-Requirements: Windows 10/11 x64, Python 3.13, Razer Synapse 4, internet access only for `pip` and optional product-art/update checks.
+官方打包版本通过项目自带的签名更新通道和 GitHub Releases 发布；如果某个版本尚未出现在 Releases 中，请以签名更新通道推送的版本为准。下载并解压发行压缩包后，运行 `安装.cmd`（安装脚本），或者直接从解压目录启动 `RazerBatteryTray.exe`。
+
+Windows 11 自带 WebView2 Runtime。Windows 10 如果缺少它，请安装 Microsoft Edge WebView2 Runtime，否则程序会使用旧版 Tk 面板。
+
+程序运行时数据保存在 `%LOCALAPPDATA%\RazerBatteryTray`（历史、使用统计、配置、日志）。覆盖安装新版本不会清除这些数据。
+
+### 从源码运行
+
+环境要求：Windows 10/11 x64、Python 3.13、已安装并可正常显示电量的 Razer Synapse 4。只有安装 `pip` 依赖以及程序可选的产品图/更新检查需要联网。
 
 ```powershell
 py -3 -m pip install -r requirements.txt
-py -3 app\razer_tray.py --devices   # confirm Synapse logs and devices are discovered
-py -3 app\razer_tray.py             # start tray app
+py -3 app\razer_tray.py --devices   # 检查能否发现 Synapse 日志和设备
+py -3 app\razer_tray.py             # 启动托盘程序
 ```
 
-Use the tray icon's left-click to open the device panel. While developing, `py -3 app\web_panel.py` prints a one-shot state snapshot (without writing mouse settings).
+左键单击托盘图标即可打开设备面板。开发时可以运行 `py -3 app\web_panel.py` 输出一次性的状态快照，不会写入鼠标设置。
 
-## Build from source
+## 从源码构建
 
-Dependencies are pinned in [`requirements.txt`](requirements.txt). Build the onedir executable, refresh the release folder/zip and verify the packaged exe is fresh:
+运行时依赖锁定在 [`requirements.txt`](requirements.txt) 中。下面的命令会构建 onedir 可执行文件、刷新发行目录和压缩包，并检查打包出的 exe 是否为本次新构建的版本：
 
 ```powershell
-tools\tools_release.cmd              # PyInstaller → build_release → freshness check; no upload
-tools\tools_release.cmd install      # additionally install on this machine
+tools\tools_release.cmd              # PyInstaller -> build_release -> 新鲜度检查；不上传
+tools\tools_release.cmd install      # 另外安装到本机
 ```
 
-Outputs stay in `dist/`: `RazerBatteryTray\` (PyInstaller build), `RazerBatteryTray-<ver>\` and `.zip`. Signing/publishing (`tools_publish_update.py`) requires private keys that are intentionally not in this repository; forks must generate their own key pair and change the update URL/public key. See [`docs/open-source/ROADMAP.md`](docs/open-source/ROADMAP.md) and source docstrings.
+构建产物保留在 `dist/`：`RazerBatteryTray\` 是 PyInstaller 构建目录，另有 `RazerBatteryTray-<ver>\` 和对应的 `.zip`。签名与发布（`tools_publish_update.py`）需要私有密钥，这些密钥有意不放在仓库里；**Fork 必须生成自己的密钥对，并修改更新地址和内置的更新公钥**。细节见 [`docs/open-source/ROADMAP.md`](docs/open-source/ROADMAP.md) 及源码说明。
 
-## Project layout
+## 项目结构
 
 ```text
-app/        Python runtime source, assets/, web/ (HTML/CSS/JS panel), PyInstaller spec, installer scripts
-tools/      Build, install, manifest signing and release publishing pipeline
-dev/        Diagnostics and development utilities (not required at runtime)
-docs/       Screenshots, legal/open-source notes, roadmap, historical documents
-dist/       Current release artifacts (git-ignored)
-keys/       Credentials and signing private key (git-ignored, never shipped)
-archive/    Local old-build archive (git-ignored; not part of the public source tree)
+app/        Python 运行时源码、assets/、web/（HTML/CSS/JS 面板）、PyInstaller 配置与安装脚本
+tools/      发布流程（构建/安装/签名/发布）+ 公开的贡献者工具（证据收集脚本，不打包进运行时）
+dev/        诊断与开发辅助脚本（运行时不依赖，也不随发行包分发）
+docs/       截图、法律与开源说明、路线图、证据收集指南、历史文档
+dist/       当前发行构建产物（已写入 .gitignore）
+keys/       凭据与更新签名私钥（已写入 .gitignore，绝不随发行包分发）
+archive/    本地旧版本归档（已写入 .gitignore；不属于公开源码树）
 ```
 
-The user-facing entry points are `app\razer_tray.py`, `app\web_panel.py`, `app\web\index.html`, `app\assets\`. Architectural and Windows-specific notes live in module docstrings and comments.
+面向用户的入口是 `app\razer_tray.py`、`app\web_panel.py`、`app\web\index.html` 和 `app\assets\`。架构与 Windows 相关注意事项写在模块的文档字符串和注释中。
 
-## Privacy & network
+## 隐私与联网行为
 
-- Battery readings, profiles, usage counters and history come from local Synapse 4 logs and are processed locally in `%LOCALAPPDATA%\RazerBatteryTray`.
-- No telemetry, account system, analytics, ads or log upload is included.
-- Optional network activity in an official packaged build: (1) fetching a missing device picture from Razer's public product image CDN (cached locally, skipped after recent failures); (2) automatic update checks against the configured signed manifest URL and downloading an update only after a newer signed version exists; (3) opening Razer Synapse when you click the button, which is a system application launch.
-- Forks/builds for other audiences should change `update_url` and the embedded update public key. No user mouse settings are ever modified.
+- 电量读数、配置档、使用计数和历史都来自本机 Synapse 4 日志，由程序在 `%LOCALAPPDATA%\RazerBatteryTray` 本地处理。
+- 不包含遥测、账号系统、统计分析、广告或日志上传。
+- 官方打包版可能产生的网络行为只有：(1) 本地缺少某款设备的图片时，从雷蛇公开的产品图片 CDN 获取并缓存在本机，近期多次失败后会跳过；(2) 自动向配置好的签名更新清单地址检查版本，只有存在更新的已签名版本时才会下载更新；(3) 点击面板里的按钮时启动 Razer Synapse，这属于打开本机已安装的程序。
+- 面向其他用途的 Fork 或重新打包应修改 `update_url` 和程序内置的更新公钥。程序不会修改你的鼠标设置。
+- 贡献者证据收集脚本与运行时相互独立：它不访问网络、不上传任何内容，只在本地生成报告，是否公开发布完全由你决定。详见[使用说明](docs/open-source/OTHER_BRAND_EVIDENCE.md)。
 
-## Contributing & security
+## 其他品牌与贡献者工具
 
-- Read [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md) before a pull request; use the device compatibility issue template if you own hardware from another brand.
-- Please report vulnerabilities privately as described in [`.github/SECURITY.md`](.github/SECURITY.md). Never post tokens, OSS credentials, signing keys, serial numbers or unredacted personal logs.
-- Community expectations: be constructive, evidence-based and honest about what hardware/firmware you tested.
+**其他品牌目前不支持。** 项目没有 Logitech、SteelSeries、Corsair、Microsoft、Keychron 或通用 HID 的适配器，维护者也没有相应硬件可用于测试；同时，通用 HID 并没有一个可以直接打开就能读到所有鼠标电量的统一标准。
 
-## License & notices
+如果你拥有其他品牌的硬件并愿意帮忙，请从只读证据收集脚本 [`tools/collect_battery_report.py`](tools/collect_battery_report.py) 开始。它只使用 Python 3 标准库，不需要管理员权限，也不会被打包进托盘程序。默认模式只收集清单，**不会读取厂商日志或配置文件的内容**。
 
-- Original source code and original documentation: **MIT License**, see [`LICENSE`](LICENSE).
-- Non-affiliation, trademarks, third-party product art/screenshots, privacy and warranty disclaimers: [`NOTICE.md`](NOTICE.md).
-- Dependency inventory and license identifiers: [`docs/open-source/THIRD_PARTY_NOTICES.md`](docs/open-source/THIRD_PARTY_NOTICES.md).
-- Roadmap incl. multi-brand boundary: [`docs/open-source/ROADMAP.md`](docs/open-source/ROADMAP.md).
+```powershell
+py -3 tools\collect_battery_report.py --help
+py -3 tools\collect_battery_report.py --self-test   # 离线合成数据自检，不读取本机真实数据
+py -3 tools\collect_battery_report.py               # 生成脱敏 Markdown 报告后请先自行检查
+```
+
+它会收集这些线索：
+
+- 操作系统版本与构建号；已安装的相关厂商软件名称、版本；正在运行的厂商进程名称和相关 Windows 服务；
+- Windows PnP 报告的鼠标、键盘、HID 设备名称、型号级硬件 ID（VID/PID 等），以及系统电池类设备和 `Win32_Battery` 信息；
+- 已知或名称匹配的厂商软件数据/日志目录是否存在，以及目录名、相关文件名、大小、修改时间等安全元数据。
+
+如果你愿意提供更多线索，可以显式加上 `--include-log-excerpts`：脚本才会读取最近的相关厂商文本日志末尾，并只摘录自动脱敏后的、与电池/充电关键词相关的短片段。还可以用 `--json PATH` 另外保存一份同样脱敏的结构化 JSON。脚本**不会**记录键盘输入或原始输入流量，不会打开 HID 设备查询电量，不会绕过任何安全机制，不会安装软件或联网。自动脱敏会尽力处理序列号、用户名、计算机名、令牌/密钥等，但**不能保证万无一失，发布前务必自己通读一遍**。
+
+收集完成后，请通过 **Other-brand battery support report** Issue 模板提交生成的报告（可直接粘贴或作为附件），并填写品牌型号、连接方式、固件以及厂商软件里能看到哪些电量信息。维护者或社区贡献者可以据此判断：是否有可能利用厂商已经为本机用户写下的官方本地 API、日志或文件，添加一个只读的适配器或协议支持。这属于**尽力而为的社区协作，取决于是否有相应硬件和贡献者，不承诺一定支持，也没有 ETA**。运行脚本或提交 Issue 都不会让设备立刻变成“已支持”，请把它当作提供线索，而不是通用兼容性的承诺。
+
+完整说明、隐私注意事项与局限性见 [`docs/open-source/OTHER_BRAND_EVIDENCE.md`](docs/open-source/OTHER_BRAND_EVIDENCE.md)。
+
+## 贡献与安全
+
+- 提交 Pull Request 前请先阅读 [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md)。雷蛇型号使用 **Device compatibility report** 模板；其他品牌请使用 **Other-brand battery support report** 模板并附上证据收集脚本生成的脱敏报告。
+- 安全问题请按 [`.github/SECURITY.md`](.github/SECURITY.md) 私下报告，不要在公开 Issue 中粘贴漏洞细节或任何密钥。任何时候都不要公开访问令牌、OSS 凭据、更新签名私钥、设备序列号或未脱敏的个人日志。
+- 社区交流请保持友善、尊重事实；关于兼容性，请如实说明你测试过的硬件、固件版本以及哪些部分没有条件验证。没有验证过的内容，欢迎写成“待验证”，而不是“应该支持”。
+
+## 许可、Fork 与声明
+
+- **项目原创代码与原创文档**采用 **MIT License**，见 [`LICENSE`](LICENSE)。软件按“现状”提供，不附带任何明示或暗示的保证；完整免责声明见许可证与 [`NOTICE.md`](NOTICE.md)。
+- **欢迎在 MIT 许可下 Fork 和再分发**，但请保留署名。如果你修改后重新发布，请保留原始版权声明和许可证文本，保留 [`NOTICE.md`](NOTICE.md) 及相关第三方声明，并链接回[原仓库](https://github.com/IchigayaAr1sa/RazerBatteryTray)、说明你做了哪些改动。Fork **不得暗示获得原项目或 Razer 的官方认可、赞助或从属关系**；同时必须使用**你自己的签名密钥、更新地址和公钥**，不要复用维护者的私钥、签名更新通道或把构建冒充为官方版本。
+- **MIT 不覆盖的内容：** Razer 名称、标识、官方产品渲染图/照片及其他第三方产品图片、商标和第三方依赖仍归各自权利人所有，并适用其各自许可。详见 [`NOTICE.md`](NOTICE.md) 和 [`docs/open-source/THIRD_PARTY_NOTICES.md`](docs/open-source/THIRD_PARTY_NOTICES.md)。
+- 项目方向与多品牌边界见 [`docs/open-source/ROADMAP.md`](docs/open-source/ROADMAP.md)。以上声明是出于善意的工程说明，不构成法律意见。
 
 ---
 
-## 中文简介
-
-RazerBatteryTray 是一个独立的 Windows 小工具：把雷蛇无线鼠标的电量常驻显示在托盘/任务栏，并提供一个观感接近原生系统的设备面板（电量圆环、预计可用时间、电量趋势、使用统计、DPI 档位只读展示、固件/报告率/连接方式等规格）。
-
-- **当前正式版本 2.0.0**：设备面板用 WebView2 重做；缺少 WebView2 时自动回退旧 Tk 面板。核心、托盘、通知、自动更新仍是 Python 实现。
-- **目前只支持读取 Razer Synapse 4 写在用户本机的日志**，不改任何鼠标设置。主要在雷蛇炼狱蝰蛇 V4 专业版（DeathAdder V4 Pro）上验证；其他雷蛇型号只能说是“可能兼容”；**其他品牌暂不支持**，维护者手上没有对应硬件，不会声称未经验证的兼容性。长期欢迎有硬件的贡献者按路线图参与只读数据适配。
-- **隐私**：不包含遥测、统计或日志上传。数据只在本机处理；官方打包版只会在缺产品图时访问雷蛇公开图片服务器，以及向配置的更新清单检查签名版本。
-- **许可**：项目原创代码与文档采用 MIT；雷蛇名称、商标、官方产品图片等第三方素材不在 MIT 授权范围内，详见 [`NOTICE.md`](NOTICE.md)。这是非官方项目，与 Razer Inc. 无从属、赞助或背书关系。
-- 安装：下载发行包解压后运行 `安装.cmd`；源码运行先 `py -3 -m pip install -r requirements.txt`，再 `py -3 app\razer_tray.py`。构建用 `tools\tools_release.cmd`。
-- 贡献与漏洞报告：见 [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md)、[`.github/SECURITY.md`](.github/SECURITY.md)；请勿公开令牌、私钥、设备序列号或未脱敏日志。
+[English](README.en.md) · [回到顶部](#razerbatterytray)

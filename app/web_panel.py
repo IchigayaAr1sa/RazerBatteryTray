@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import base64
 import ctypes
+import io
+import json
 import os
 import sys
 import threading
@@ -38,9 +40,91 @@ PANEL_W, PANEL_H = 1000, 912
 INFO_MAX_AGE_S = 3.0
 _POLL_MS = 1500
 
+# ---- 外观设置 -------------------------------------------------------------- #
+# 允许网页改写的配置项。其它键（通知、更新、自启……）一律不碰。
+APPEARANCE_KEYS = ("icon_style", "icon_accent", "icon_hide_bg",
+                   "taskbar_widget", "widget_icon_style")
+# 小组件图标选项的兜底表。运行时优先读 taskbar_widget.WIDGET_STYLES（状态栏那边
+# 新增/改名会自动反映到 get_settings）；前端完全按 widget_styles 渲染，不需要改 JS。
+WIDGET_STYLES = (("signature", "曜石仪表"), ("auto", "跟随托盘配色"), ("ring", "细圆环（经典）"))
+DEFAULT_WIDGET_ICON_STYLE = "signature"
+_PREVIEW_LEVEL = 72
+_PREVIEW_SIZE = 144          # 页面按 72 CSS 像素显示，2 倍图在 200% 缩放下也清晰
+_ACCENT_LABELS = {"mint": "薄荷", "blue": "浅蓝", "purple": "藕紫",
+                  "orange": "杏橙", "pink": "蜜桃"}
+_FALLBACK_STYLES = (("ring", "环形刻度"), ("tile", "柔角方块"), ("pill", "横向胶囊"),
+                    ("battery", "经典电池"), ("digits", "轻量数字"), ("compact", "多电量迷你"))
+_FALLBACK_ACCENTS = {"mint": (166, 245, 191), "blue": (123, 201, 211),
+                     "purple": (205, 176, 221), "orange": (241, 183, 126),
+                     "pink": (255, 156, 156)}
+
 
 def _log(msg: str) -> None:
     rt.log("Web 面板: " + msg)
+
+
+def _icon_styles_module():
+    """取 icon_styles；冻结包与源码布局都由 razer_tray 的导入路径兜底。"""
+    try:
+        import icon_styles
+        return icon_styles
+    except Exception:
+        return getattr(rt, "icon_styles", None)
+
+
+def _style_catalog(mod) -> list:
+    rows = getattr(mod, "STYLES", None) if mod is not None else None
+    try:
+        out = [(str(k), str(v)) for k, v in rows] if rows else []
+    except Exception:
+        out = []
+    return out or list(_FALLBACK_STYLES)
+
+
+def _accent_catalog(mod) -> list:
+    table = getattr(mod, "ACCENTS", None) if mod is not None else None
+    try:
+        items = list(table.items()) if table else []
+    except Exception:
+        items = []
+    if not items:
+        items = list(_FALLBACK_ACCENTS.items())
+    labels = getattr(mod, "ACCENT_LABELS", None) if mod is not None else None
+    if not isinstance(labels, dict):
+        labels = _ACCENT_LABELS
+    out = []
+    for key, rgb in items:
+        key = str(key)
+        try:
+            rgb = tuple(int(c) for c in rgb[:3])
+            hex_color = "#%02x%02x%02x" % rgb
+        except Exception:
+            continue
+        out.append((key, str(labels.get(key, key)), hex_color))
+    return out
+
+
+def _widget_style_catalog() -> tuple:
+    """(选项 [(key,label)], 默认 key)。以 taskbar_widget 的注册表为准，失败用本地兜底。"""
+    rows, default = None, DEFAULT_WIDGET_ICON_STYLE
+    try:
+        import taskbar_widget
+        source = getattr(taskbar_widget, "WIDGET_STYLES", None)
+        if source:
+            rows = [(str(k), str(v)) for k, v in source]
+            default = str(getattr(taskbar_widget, "WIDGET_ICON_STYLE", default))
+    except Exception:
+        rows = None
+    if not rows:
+        rows = [(str(k), str(v)) for k, v in WIDGET_STYLES]
+    keys = [k for k, _ in rows]
+    if default not in keys:
+        default = keys[0]
+    return rows, default
+
+
+class _SettingsError(Exception):
+    """可以直接展示给用户的外观设置错误（校验失败或写入失败）。"""
 
 
 def _fmt_span(hours: float) -> str:
@@ -65,9 +149,10 @@ def _clean_hint(text: str) -> str:
 class PanelService:
     """只读数据 → 前端状态。所有对 watcher 的读取都走它现有的线程安全接口。"""
 
-    def __init__(self, watcher, on_open_synapse=None):
+    def __init__(self, watcher, on_open_synapse=None, open_appearance=False):
         self.watcher = watcher
         self.on_open_synapse = on_open_synapse
+        self._open_appearance = bool(open_appearance)
         self._lock = threading.RLock()
         self._info = None
         self._info_at = 0.0
@@ -75,6 +160,8 @@ class PanelService:
         self._photo_uri = None
         self._fetching = set()
         self._closed = False
+        self._preview_cache = {}
+        self._saved_at = None
 
     # ---- 设备信息缓存 + 产品图 ------------------------------------------ #
     def _device_info(self) -> Optional[dict]:
@@ -511,6 +598,207 @@ class PanelService:
             _log("记录更新说明已读失败: %r" % (exc,))
             return False
 
+    # ---- 外观设置：读取 / 校验 / 立即保存 --------------------------------- #
+    @staticmethod
+    def _default_values(styles: list, accents: list, widgets: list,
+                        widget_default: str = DEFAULT_WIDGET_ICON_STYLE) -> dict:
+        defaults = getattr(rt, "DEFAULT_CONFIG", None)
+        if not isinstance(defaults, dict):
+            defaults = {}
+        style_keys = [k for k, _ in styles]
+        accent_keys = [k for k, _, _ in accents]
+        widget_keys = [k for k, _ in widgets]
+
+        def pick(key, allowed, fallback):
+            value = defaults.get(key, fallback)
+            if isinstance(value, str) and value in allowed:
+                return value
+            return fallback if fallback in allowed else allowed[0]
+
+        def flag(key, fallback):
+            value = defaults.get(key, fallback)
+            return value if type(value) is bool else fallback
+
+        return {
+            "icon_style": pick("icon_style", style_keys, "tile"),
+            "icon_accent": pick("icon_accent", accent_keys, "mint"),
+            "icon_hide_bg": flag("icon_hide_bg", True),
+            "taskbar_widget": flag("taskbar_widget", True),
+            # 小组件的默认样式由状态栏模块决定（2.0.1 起是 signature 曜石仪表）；
+            # 旧配置里存的 auto / ring 仍原样保留，只有缺省或脏值才落在这里。
+            "widget_icon_style": widget_default if widget_default in widget_keys else widget_keys[0],
+        }
+
+    @staticmethod
+    def _values_from_config(cfg: dict, defaults: dict, allowed: dict) -> dict:
+        """只把合法的值交给前端；配置里偶发的脏值按默认值显示，不改文件。"""
+        values = {}
+        for key in APPEARANCE_KEYS:
+            raw = cfg.get(key, defaults[key])
+            if key in ("icon_hide_bg", "taskbar_widget"):
+                values[key] = raw if type(raw) is bool else defaults[key]
+            elif isinstance(raw, str) and raw in allowed[key]:
+                values[key] = raw
+            else:
+                values[key] = defaults[key]
+        return values
+
+    @staticmethod
+    def _validate_setting(key, value, mod) -> None:
+        if not isinstance(key, str) or key not in APPEARANCE_KEYS:
+            raise _SettingsError("不支持的外观设置项")
+        if key == "icon_style":
+            allowed = [k for k, _ in _style_catalog(mod)]
+            if not isinstance(value, str) or value not in allowed:
+                raise _SettingsError("不支持的图标样式")
+        elif key == "icon_accent":
+            allowed = [k for k, _, _ in _accent_catalog(mod)]
+            if not isinstance(value, str) or value not in allowed:
+                raise _SettingsError("不支持的配色")
+        elif key == "widget_icon_style":
+            allowed = [str(k) for k, _ in _widget_style_catalog()[0]]
+            if not isinstance(value, str) or value not in allowed:
+                raise _SettingsError("不支持的小组件图标样式")
+        elif key in ("icon_hide_bg", "taskbar_widget"):
+            if type(value) is not bool:
+                raise _SettingsError("「%s」只能是开或关" %
+                                     ("透明底" if key == "icon_hide_bg" else "任务栏小组件"))
+
+    def _preview_uri(self, mod, style: str, accent: str, hide_bg: bool) -> str:
+        key = (style, accent, hide_bg)
+        cached = self._preview_cache.get(key)
+        if cached is not None:
+            return cached
+        if mod is None:
+            return ""
+        try:
+            image = mod.render(style, _PREVIEW_LEVEL, False, _PREVIEW_SIZE,
+                               accent, hide_bg, light=False)
+            buf = io.BytesIO()
+            image.save(buf, format="PNG")
+            uri = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+        except Exception as exc:  # 预览失败不拖垮整个设置面板
+            _log("生成图标预览失败 %s/%s/%s: %r" % (style, accent, hide_bg, exc))
+            return ""
+        self._preview_cache[key] = uri
+        return uri
+
+    def _settings_payload(self, cfg: dict, mod) -> dict:
+        styles = _style_catalog(mod)
+        accents = _accent_catalog(mod)
+        widgets, widget_default = _widget_style_catalog()
+        defaults = self._default_values(styles, accents, widgets, widget_default)
+        allowed = {
+            "icon_style": {k for k, _ in styles},
+            "icon_accent": {k for k, _, _ in accents},
+            "widget_icon_style": {k for k, _ in widgets},
+        }
+        values = self._values_from_config(cfg, defaults, allowed)
+        return {
+            "ok": True,
+            "values": values,
+            "styles": [{"key": key, "label": label,
+                        "preview": self._preview_uri(mod, key, values["icon_accent"],
+                                                     values["icon_hide_bg"])}
+                       for key, label in styles],
+            "accents": [{"key": key, "label": label, "hex": hex_color}
+                        for key, label, hex_color in accents],
+            "widget_styles": [{"key": key, "label": label} for key, label in widgets],
+        }
+
+    @staticmethod
+    def _preserve_unknown_keys(cfg: dict) -> dict:
+        """rt.load_config 只认识内置键；写回前把配置文件里更超前的自定义键带上。
+
+        仅在真正使用 razer_tray 的读写函数时做（测试替换掉这两个函数时不碰磁盘）。
+        """
+        if (getattr(rt.load_config, "__module__", "") != "razer_tray"
+                or getattr(rt.save_config, "__module__", "") != "razer_tray"):
+            return cfg
+        path = getattr(rt, "CONFIG_FILE", None)
+        if not path:
+            return cfg
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                raw = json.load(fh)
+        except (OSError, ValueError):
+            return cfg
+        if isinstance(raw, dict):
+            for key, value in raw.items():
+                if key not in cfg:
+                    cfg[key] = value
+        return cfg
+
+    def _write_appearance(self, updates: dict, mod) -> dict:
+        cfg = rt.load_config()
+        if not isinstance(cfg, dict):
+            raise _SettingsError("读取配置失败")
+        cfg = self._preserve_unknown_keys(dict(cfg))
+        for key, value in updates.items():
+            cfg[key] = value
+        try:
+            result = rt.save_config(cfg)
+        except Exception as exc:
+            raise _SettingsError("保存失败：无法写入配置文件（%s）" % exc) from exc
+        if result is False:
+            raise _SettingsError("保存失败：无法写入配置文件")
+        # save_config 在真实磁盘错误时只写日志不抛异常，所以回读一遍确认真的落盘。
+        fresh = rt.load_config()
+        if not isinstance(fresh, dict):
+            raise _SettingsError("保存失败：无法重新读取配置")
+        payload = self._settings_payload(fresh, mod)
+        if any(payload["values"].get(k) != v for k, v in updates.items()):
+            raise _SettingsError("保存失败：配置未能写入，请检查数据目录是否可写")
+        saved_at = int(time.time() * 1000)
+        self._saved_at = saved_at
+        payload["saved_at"] = saved_at
+        return payload
+
+    def get_settings(self) -> dict:
+        try:
+            with self._lock:
+                mod = _icon_styles_module()
+                cfg = rt.load_config()
+                if not isinstance(cfg, dict):
+                    raise RuntimeError("配置格式不正确")
+                payload = self._settings_payload(cfg, mod)
+                if self._saved_at is not None:
+                    payload["saved_at"] = self._saved_at
+                return payload
+        except Exception as exc:
+            _log("读取外观设置失败: %r" % (exc,))
+            return {"ok": False, "error": "读取外观设置失败：%s" % exc}
+
+    def set_setting(self, key, value) -> dict:
+        try:
+            with self._lock:
+                mod = _icon_styles_module()
+                self._validate_setting(key, value, mod)
+                return self._write_appearance({key: value}, mod)
+        except _SettingsError as exc:
+            _log("外观设置未保存: %s" % exc)
+            return {"ok": False, "error": str(exc)}
+        except Exception as exc:  # pragma: no cover - 磁盘/权限等意外错误
+            _log("保存外观设置失败: %r\n%s" % (exc, traceback.format_exc()))
+            return {"ok": False, "error": "保存失败：%s" % exc}
+
+    def reset_settings(self) -> dict:
+        """只把外观相关的 5 个键恢复为默认值（rt.DEFAULT_CONFIG / 小组件注册表），其余键一律保留。"""
+        try:
+            with self._lock:
+                mod = _icon_styles_module()
+                styles = _style_catalog(mod)
+                accents = _accent_catalog(mod)
+                widgets, widget_default = _widget_style_catalog()
+                updates = self._default_values(styles, accents, widgets, widget_default)
+                return self._write_appearance(updates, mod)
+        except _SettingsError as exc:
+            _log("恢复默认外观未保存: %s" % exc)
+            return {"ok": False, "error": str(exc)}
+        except Exception as exc:  # pragma: no cover
+            _log("恢复默认外观失败: %r\n%s" % (exc, traceback.format_exc()))
+            return {"ok": False, "error": "保存失败：%s" % exc}
+
     # ---- 对外：完整状态 -------------------------------------------------- #
     def snapshot(self) -> dict:
         with self._lock:
@@ -554,7 +842,7 @@ class PanelService:
             foot = "数据源 Synapse 日志 · 每 1.5 秒刷新"
         else:
             foot = "未找到 Razer Synapse 4 的设备日志"
-        return {
+        state = {
             "ok": True,
             "version": str(rt.APP_VERSION),
             "generated_at": int(time.time() * 1000),
@@ -570,10 +858,17 @@ class PanelService:
             "footer": foot,
             "whats_new": self._whats_new_payload() if not self._closed else None,
         }
+        # 托盘 --settings 拉起时只请求一次：首帧为 True，之后（含轮询）恒为 False，
+        # 用户关掉浮层后不会在下一轮 get_state 又被弹回来。
+        state["open_appearance"] = False
+        if self._open_appearance and not self._closed:
+            self._open_appearance = False
+            state["open_appearance"] = True
+        return state
 
 
 class PanelApi:
-    """pywebview 暴露给 JS 的桥：状态查询 + 原有操作 + 无边框窗口控制。"""
+    """pywebview 暴露给 JS 的桥：状态查询 + 操作 + 外观设置 + 无边框窗口控制。"""
 
     def __init__(self, service: PanelService):
         # 属性名以下划线开头：pywebview 会把 js_api 的公开属性当 API 递归暴露，
@@ -608,13 +903,15 @@ class PanelApi:
             _log("请求刷新失败: %r" % (exc,))
         return True
 
-    def open_settings(self) -> bool:
-        try:
-            rt.open_settings_window()
-            return True
-        except Exception as exc:  # pragma: no cover
-            _log("打开外观设置失败: %r" % (exc,))
-            return False
+    # 外观设置：面板里的浮层直接用这几个方法，不再拉起独立的 Tk 窗口。
+    def get_settings(self) -> dict:
+        return self._service.get_settings()
+
+    def set_setting(self, key, value) -> dict:
+        return self._service.set_setting(key, value)
+
+    def reset_settings(self) -> dict:
+        return self._service.reset_settings()
 
     def open_synapse(self) -> bool:
         try:
@@ -745,8 +1042,12 @@ def _runtime_ready() -> bool:
     return False
 
 
-def run(watcher, on_open_synapse=None) -> int:
-    """在调用线程启动 WebView2 面板，窗口关闭后返回 0。失败时抛异常交给回退逻辑。"""
+def run(watcher, on_open_synapse=None, open_appearance=False) -> int:
+    """在调用线程启动 WebView2 面板，窗口关闭后返回 0。失败时抛异常交给回退逻辑。
+
+    open_appearance=True（托盘「外观设置」经 --settings 拉起）时，首帧状态带
+    open_appearance=True，前端在同一窗口内自动打开外观浮层；普通 --panel 不受影响。
+    """
     if os.name != "nt":
         raise RuntimeError("WebView2 面板仅支持 Windows")
     if not _runtime_ready():
@@ -756,7 +1057,8 @@ def run(watcher, on_open_synapse=None) -> int:
         raise RuntimeError("缺少界面文件: %s" % index)
     import webview
 
-    service = PanelService(watcher, on_open_synapse=on_open_synapse)
+    service = PanelService(watcher, on_open_synapse=on_open_synapse,
+                           open_appearance=open_appearance)
     api = PanelApi(service)
 
     window = webview.create_window(

@@ -31,6 +31,32 @@
 
 ---
 
+## [2.0.1] — 2026-12-23 · 曜石仪表 + WebView 外观设置 + 开源协作
+
+这一版在正式 2.0.0 之后，集中处理三件用户直接能感受到的事：**状态栏电量更好看、外观设置不再是割裂的 Tk 小窗、GitHub 项目说明和跨品牌协作入口更清楚**。仍是 Windows/Python + WebView2，不增加运行时依赖。
+
+### 新增
+
+* **WebView2 外观设置浮层（取代面板里的 Tk 设置入口）。** 点击主面板右上「外观」不再是另一个进程的旧 Tk 窗口，而是在同一窗口内打开与「曜石」主界面一致的石墨玻璃设置浮层：六种电量图标实时预览、五种强调色的色板、透明底开关、显示位置（任务栏小组件 / 纯托盘图标）、任务栏小组件风格三选一，以及「恢复默认」二次确认。修改立即写配置、托盘靠 mtime 即时生效；界面有乐观更新、串行保存、失败回滚与可读错误，支持键盘导航/焦点圈定、Esc 顺序关闭、F5 保留浮层、`prefers-reduced-motion`。
+* **外观后端 API（`app/web_panel.py`）。** `PanelService.get_settings()` / `set_setting(key,value)` / `reset_settings()`，只接受五个白名单外观键并严格校验类型与枚举；写入前读取新鲜配置并保留未知键，写入后回读确认（`razer_tray.save_config` 失败只写日志，不检查会误报成功）。预览由 `icon_styles.render()` 生成 144×144 RGBA PNG data URI 并按 `(style,accent,hide_bg)` 缓存。所有配置读写与快照共用 RLock。`run(..., open_appearance=True)` 与快照 `open_appearance` 仅首帧为真，之后轮询不会反复弹回；若同时有待看的更新说明，延后到外观浮层关闭再显示。
+* **托盘菜单「外观设置」改走新界面。** `razer_tray.py --settings` 在 `web_panel` 可用时启动只读 watcher + WebView 主界面并直接打开外观浮层；任何导入/运行时异常仍回退旧 `settings_window.open_settings()`，`web_panel: false` 也保留旧 Tk 路径。旧的 `settings_window.py` 保留作无 WebView 的兼容回退，并同步三个小组件选项。
+* **任务栏电量组件重设计为「曜石仪表 / Obsidian Instrument」。** `widget_icon_style` 新默认 `signature`：紧凑石墨玻璃胶囊、随电量填充的圆角电池轮廓与渐变、原生目标 DPI 清晰数字、强调色 `%`；≥50% 用强调色（默认薄荷 volt）、20–49% 琥珀、<20% 珊瑚红，充电为冰蓝闪电，未知为中性幽灵电池与 `--%`。隐藏底色的透明/ acrylic 任务栏仍用采样底色混合圆角；悬停卡片重做为石墨玻璃+淡分隔线+状态 LED 徽标。用户已有配置 `auto + digits + mint` 无需迁移即自动呈现新胶囊；`auto` 现在语义为跟随托盘 `icon_accent` 配色，`ring` 保留原细圆环经典样式，旧其它值按 `auto`。新默认同步到 `DEFAULT_CONFIG`、启动/轮询读取默认及 Tk 回退选项。渲染只在既有重绘事件发生，不新增定时器。
+* **不透明图标底（透明底=关）对比度修复。** `icon_styles.render(..., hide_bg=False)` 改用收敛的石墨色底与清晰对比；经典电池样式不再把同色的填充盖在数字上，设置页与托盘都能看清。透明底输出保持原样。
+* **开源仓库中文优先 + 跨品牌证据收集。**
+  * `README.md` 改为完整简体中文默认落地页，完整英文移到 `README.en.md`，两页顶部互链 `简体中文 | English`；GitHub 不支持 README 按访问者浏览器语言自动切换，因此以主要中文用户群为默认。项目明确写清：业余爱好项目、无公司/团队/SLA/保证支持；欢迎 MIT Fork 和再分发，但必须保留署名、许可与 NOTICE、链接原仓库，并不得暗示官方背书；Fork 必须换自己的签名密钥和更新地址。
+  * 新增 `tools/collect_battery_report.py`（单文件 Python 标准库，不属于运行时、不进包）：面向其他品牌用户的只读证据收集器，默认仅清单（系统/厂商软件/相关 PnP 与电池设备/厂商本地数据位置元数据），不读取厂商日志或配置内容；可选 `--include-log-excerpts` 只摘短电池相关片段；无管理员、无网络、无 HID 查询/输入捕获。内置对用户名、机器名、路径、密钥/令牌、序列号/IMEI、MAC/IP/邮箱/GUID 等的启发式脱敏与 `--self-test`。默认输出 `battery-support-report-*.md`，可用 `--json` 附结构化清单；报告必须人工复核后再提交。`.gitignore` 防止默认报告名误提交。
+  * 新增 `docs/open-source/OTHER_BRAND_EVIDENCE.md` 使用与隐私指南、`.github/ISSUE_TEMPLATE/other_brand_battery_report.yml` 表单；README/NOTICE/ROADMAP/设备模板同步声明：**目前仍只支持 Razer Synapse 4 本地日志，其他品牌未支持，维护者无其硬件；提交证据不等于支持承诺，无 ETA。**
+* **测试/预览工件。** `dev/diagnostics/render_widget_preview.py` 可无窗口重绘任务栏预览；`docs/screenshots/taskbar-widget-2.0.1-*.png`、`外观设置-2.0.1.png`、`外观设置-已保存-2.0.1.png` 为真实 Pillow / 无头 Edge 渲染产物。界面本地化（软件界面英文/多语言）仍留待后续，不在 2.0.1 范围。
+
+### 验证摘要
+
+* 外观后端在 `RAZER_TRAY_DATA` 临时目录隔离验证：六种 RGBA 预览、五键持久化/配色刷新、20 类非法写入拒绝且配置字节不变、保存失败/静默失败回滚、并发写、恢复默认不碰通知/更新/未知键、`open_appearance` 一次性；真实用户配置未改动。
+* 前端使用无头 Edge + 实际后端生成的 payload 通过 12 组场景，无未捕获异常/console error；键盘/焦点/错误恢复/减少动态均验证。未启动真实可见 pywebview 窗口，遵守用户“不要在主屏反复弹出”的要求。
+* 任务栏渲染 614 项离屏断言（五配色、四 DPI、14 状态、正常/悬停/兼容 ring/提示卡）；无 Tk/可见窗口。报告自测 60 项全过；真实 live inventory 未在交付阶段运行（见交接注意事项）。
+* 版本 `APP_VERSION = 2.0.1`，`CDN_UA`/产品图 UA 同步。升级源仍需正常发布签名 manifest 后旧版客户端才会收到；本地安装/重启由用户在合适时间执行，避免打断当前使用。
+
+---
+
 ## [2.0.0] — 2026-12-23 · WebView2 正式大更新
 
 **设备面板改用 WebView2 渲染**：保留 Python 托盘、日志解析、通知、自动更新等全部核心，

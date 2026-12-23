@@ -23,7 +23,7 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 ASSET_DIR = os.path.join(SCRIPT_DIR, "assets")
 CDN_URL = ("https://apps.razer.com/synapse/products/{pid}/ui/{pid}_{layout}"
            "/PluginImages/{pid}_{edition}_0_dashboard3x.avif")
-UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) RazerBatteryTray/1.7.9")
+UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) RazerBatteryTray/2.0.1")
 
 
 def fetch(pid: str, layout: int = 0, edition: int = 0, timeout: float = 15.0):

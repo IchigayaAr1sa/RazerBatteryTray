@@ -6,7 +6,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        Current status: only **Razer battery data read from local Razer Synapse 4 logs** is implemented. Other brands are not supported yet, and the maintainer does not own hardware from other vendors. Reports with real hardware help scope future read-only providers. Never include serial numbers, tokens or full logs.
+        Current status: only **Razer battery data read from local Razer Synapse 4 logs** is implemented, primarily tested on the Razer DeathAdder V4 Pro. Other Razer models are best-effort. Other brands are not supported yet, and the maintainer does not own hardware from other vendors. Reports with real hardware help scope future read-only providers. Never include serial numbers, tokens or full logs.
+
+        **Using Logitech, SteelSeries, Corsair, Microsoft, Keychron, generic HID or another non-Razer brand?** Please use the **Other-brand battery support report** template instead and attach the redacted report from `tools/collect_battery_report.py`. RazerBatteryTray is an amateur spare-time hobby project; no support or ETA is promised, and filing a report does not make a device supported.
   - type: input
     id: brand
     attributes:

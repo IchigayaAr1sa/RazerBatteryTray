@@ -68,7 +68,7 @@ except ImportError as exc:  # pragma: no cover
 
 APP_NAME = "RazerBatteryTray"
 APP_TITLE = "雷蛇无线鼠标电量"
-APP_VERSION = "2.0.0"
+APP_VERSION = "2.0.1"
 CHANGELOG_NAME = "CHANGELOG.md"          # 更新日志（长期维护用，随发行包一起发）
 CHANGELOG_TXT = "更新日志.txt"            # 中文简版更新日志（只列改动，菜单优先打开它）
 SCRIPT_PATH = os.path.abspath(__file__)
@@ -2703,7 +2703,7 @@ DEFAULT_CONFIG = {
     "update_auto_apply": True,       # 下载完自动替换 exe 并重启（1.7.1 起；关掉=只下载）
     "icon_style": "tile",            # 图标样式：ring/tile/pill/battery/digits/compact
     "icon_accent": "mint",           # 主色：mint/blue/purple/orange/pink
-    "widget_icon_style": "ring",     # 小组件图标：ring=细圆环 / 其他=跟随托盘样式
+    "widget_icon_style": "signature",  # 任务栏电量：signature=曜石仪表(默认) / auto=跟随托盘配色 / ring=经典细圆环
     "seen_version": "",              # 上次看过更新说明的版本，升版本后重弹一次
     "icon_hide_bg": True,            # 透明底：只画图形和数字，直接叠在任务栏上
     "web_panel": True,               # 设备面板用 WebView2 界面（2.0.0 起）；False 回退旧的 Tk 面板
@@ -3649,7 +3649,7 @@ def open_changelog() -> None:
 
 
 def open_settings_window() -> None:
-    """拉起外观设置窗口（独立进程，和面板同理）。"""
+    """拉起外观设置进程：默认是停在设置浮层的 WebView2 主界面，失败回退 Tk。"""
     log("打开外观设置…")
     try:
         import subprocess
@@ -3780,7 +3780,7 @@ def start_taskbar_widget(watcher: "BatteryWatcher", on_panel) -> bool:
     )
     _WIDGET["obj"] = widget
     try:
-        widget.icon_style = str(load_config().get("widget_icon_style", "ring"))
+        widget.icon_style = str(load_config().get("widget_icon_style", "signature"))
     except Exception:
         pass
     threading.Thread(target=widget.start, name="taskbar-widget", daemon=True).start()
@@ -4333,10 +4333,30 @@ def main() -> int:
         return 0
 
     if "--settings" in argv:
-        # 外观设置窗口（托盘菜单/面板拉起）：独立进程，改完写配置，
-        # 托盘那边靠轮询配置文件时间戳自动生效。
+        # 外观设置（托盘菜单拉起；面板内的「外观」按钮直接在同一个 WebView 窗口里开浮层）。
+        # 2.0.1 起优先复用主界面的 WebView2 外观页（窗口直接停在设置浮层）；
+        # 没有 pywebview / WebView2 时回退旧的独立 Tk 设置窗，改完都写配置，
+        # 托盘主进程靠轮询配置文件 mtime 自动生效。
         enable_dpi_awareness()
         cfg = load_config()
+        if bool(cfg.get("web_panel", True)):
+            watcher = None
+            try:
+                import web_panel
+                watcher = BatteryWatcher(read_only=True)
+                watcher._scan()  # noqa: SLF001
+                watcher.start()
+                rc = web_panel.run(watcher, on_open_synapse=open_synapse, open_appearance=True)
+                watcher.stop()
+                return rc
+            except Exception as exc:
+                log("WebView2 外观设置不可用，回退旧 Tk 设置: %r" % (exc,))
+                log(traceback.format_exc())
+                if watcher is not None:
+                    try:
+                        watcher.stop()
+                    except Exception:
+                        pass
 
         def _save(c):
             save_config(c)
@@ -4488,7 +4508,7 @@ def main() -> int:
             obj = _WIDGET.get("obj")
             if obj is not None:
                 try:
-                    obj.set_icon_style(str(cfg.get("widget_icon_style", "ring")))
+                    obj.set_icon_style(str(cfg.get("widget_icon_style", "signature")))
                 except Exception:
                     pass
                 if changed:

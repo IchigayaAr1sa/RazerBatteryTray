@@ -17,6 +17,10 @@ release/
 docs/design/
 docs/notes/
 
+# 贡献者运行证据收集脚本生成的报告可能含个人信息：默认不纳入公开源码
+battery-support-report*.md
+battery-support-report*.json
+
 # Razer 官方产品渲染图只留本地供预览/兜底；公开源码不包含，运行时缺图会显示轮廓或从官方地址获取
 app/assets/165.png
 app/assets/razer_deathadder_v4_pro.png

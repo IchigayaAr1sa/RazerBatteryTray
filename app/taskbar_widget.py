@@ -23,7 +23,7 @@ import time
 from ctypes import wintypes
 
 import tkinter as tk
-from PIL import Image, ImageDraw, ImageFont, ImageTk
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageTk
 
 # ---------------------------------------------------------------------------
 # 外观
@@ -37,8 +37,19 @@ HOVER_BG = (46, 45, 56)
 CARD_BG = (33, 32, 41)
 TEXT_DIM = (172, 170, 182)
 RING_TRACK = (255, 255, 255, 46)
-# 小组件图标：ring=固定细圆环（默认，我们自己的设计）；其余值=跟随托盘图标样式
-WIDGET_ICON_STYLE = "ring"
+# 小组件外观：
+#   signature  曜石仪表（2.0.1 起默认）——石墨玻璃胶囊 + 仪表电池/闪电 + 近白读数
+#   auto       同款曜石仪表，强调色跟随托盘 icon_accent（mint/blue/purple/orange/pink）
+#   ring       1.5 起的细圆环 + 百分比，原样保留为经典样式
+# 兼容：旧配置里除 ring 外的其他值都按 auto 处理。
+WIDGET_ICON_STYLE = "signature"
+WIDGET_STYLES = (
+    ("signature", "曜石仪表"),
+    ("auto", "跟随托盘配色"),
+    ("ring", "细圆环（经典）"),
+)
+WIDGET_STYLE_KEYS = [key for key, _ in WIDGET_STYLES]
+WIDGET_STYLE_LABELS = dict(WIDGET_STYLES)
 
 # 尺寸（逻辑像素，实际按 DPI 缩放）：比原来的 36 高小一圈，贴着托盘放
 CAPSULE_H = 38
@@ -59,7 +70,51 @@ LEVEL_COLORS = (
     (20, (242, 153, 74)),    # 偏低：柔橙
     (0, (235, 87, 87)),      # 告急：柔红
 )
-CHARGING_COLOR = (86, 204, 242)   # 充电：天蓝
+CHARGING_COLOR = (86, 204, 242)   # 充电：天蓝（细圆环经典样式沿用）
+
+# 曜石仪表的信号色板：与 WebView 的 tone 语义一致（>=50 充足 / >=20 偏低 / 其余告急），
+# 充足档取托盘强调色；充电单独用冰蓝 + 闪电，不依赖电量档位。
+_WHITE = (255, 255, 255)
+_ACCENT_SEEDS = {
+    "mint": (166, 245, 191),
+    "blue": (123, 201, 211),
+    "purple": (205, 176, 221),
+    "orange": (241, 183, 126),
+    "pink": (255, 156, 156),
+}
+
+
+def _mix_rgb(a, b, t):
+    return tuple(int(round(a[i] + (b[i] - a[i]) * t)) for i in range(3))
+
+
+def _accent_tone(seed):
+    return {
+        "signal": seed,
+        "bright": _mix_rgb(seed, _WHITE, 0.52),
+        "deep": _mix_rgb(seed, (24, 40, 34), 0.30),
+        "ink": (245, 250, 242),
+        "glow": _mix_rgb(seed, (68, 214, 44), 0.25),
+    }
+
+
+_ACCENT_TONES = {name: _accent_tone(seed) for name, seed in _ACCENT_SEEDS.items()}
+_TONE_DIM = {
+    "signal": (137, 154, 171), "bright": (202, 214, 226), "deep": (92, 106, 122),
+    "ink": (189, 200, 212), "glow": (122, 148, 174),
+}
+_TONE_AMBER = {
+    "signal": (255, 194, 71), "bright": (255, 230, 166), "deep": (232, 150, 34),
+    "ink": (255, 233, 196), "glow": (242, 179, 61),
+}
+_TONE_RED = {
+    "signal": (255, 107, 97), "bright": (255, 183, 174), "deep": (226, 77, 68),
+    "ink": (255, 225, 220), "glow": (240, 87, 74),
+}
+_TONE_CHARGE = {
+    "signal": (104, 220, 255), "bright": (205, 244, 255), "deep": (46, 166, 236),
+    "ink": (232, 248, 255), "glow": (72, 188, 255),
+}
 
 FONT_CANDIDATES = (
     r"C:\Windows\Fonts\msyhbd.ttc",
@@ -85,6 +140,100 @@ def _font(size):
         except Exception:
             continue
     return ImageFont.load_default()
+
+
+# 新仪表用的字体：数字单独用 Segoe UI Variable 的光学字号（Display）与真实字重，
+# 中文标题/正文用微软雅黑 UI 的粗/常规两级。全部按像素尺寸缓存，重画时不重复载入。
+_FONT_DIR = _os.path.join(_os.environ.get("WINDIR", r"C:\Windows"), "Fonts")
+_FONT_CACHE = {}
+_VARIABLE_FACES = {
+    "Semibold Display": ("Semibold Display", ("seguisb.ttf", "segoeuib.ttf", "segoeui.ttf")),
+    "Light Display": ("Light Display", ("segoeuil.ttf", "segoeuisl.ttf", "segoeui.ttf", "seguisb.ttf")),
+}
+
+
+def _display_font(px, variation="Semibold Display"):
+    px = max(8, int(px))
+    key = ("display", px, variation)
+    cached = _FONT_CACHE.get(key)
+    if cached is not None:
+        return cached
+    font = None
+    variable, fallbacks = _VARIABLE_FACES.get(variation, _VARIABLE_FACES["Semibold Display"])
+    try:
+        font = ImageFont.truetype(_os.path.join(_FONT_DIR, "SegUIVar.ttf"), px)
+        font.set_variation_by_name(variable)
+    except Exception:
+        font = None
+        for name in fallbacks:
+            try:
+                font = ImageFont.truetype(_os.path.join(_FONT_DIR, name), px)
+                break
+            except Exception:
+                continue
+        if font is None:
+            font = _font(px)
+    _FONT_CACHE[key] = font
+    return font
+
+
+def _cjk_font(px, weight="regular"):
+    px = max(8, int(px))
+    key = ("cjk", px, weight)
+    cached = _FONT_CACHE.get(key)
+    if cached is not None:
+        return cached
+    names = (("msyhbd.ttc", "simhei.ttf", "msyh.ttc") if weight == "bold"
+             else ("msyh.ttc", "simhei.ttf", "msyhbd.ttc"))
+    font = None
+    for name in names:
+        path = _os.path.join(_FONT_DIR, name)
+        try:
+            if name.lower().endswith(".ttc"):
+                try:
+                    font = ImageFont.truetype(path, px, index=1)   # 微软雅黑 UI
+                except Exception:
+                    font = ImageFont.truetype(path, px)
+            else:
+                font = ImageFont.truetype(path, px)
+            break
+        except Exception:
+            continue
+    if font is None:
+        font = _font(px)
+    _FONT_CACHE[key] = font
+    return font
+
+
+def _vgrad(size, stops):
+    """竖向多段渐变（RGB）。stops = [(0..1, rgb), ...]。"""
+    w, h = size
+    strip = Image.new("RGB", (1, max(1, h)))
+    px = strip.load()
+    for y in range(h):
+        t = y / float(max(1, h - 1))
+        value = stops[-1][1]
+        for i in range(len(stops) - 1):
+            p0, c0 = stops[i]
+            p1, c1 = stops[i + 1]
+            if t <= p1 or i == len(stops) - 2:
+                f = 0.0 if p1 == p0 else max(0.0, min(1.0, (t - p0) / float(p1 - p0)))
+                value = _mix_rgb(c0, c1, f)
+                break
+        px[0, y] = value
+    return strip.resize((w, h), Image.Resampling.BILINEAR)
+
+
+def _widget_tone(level, charging, accent):
+    if level is None:
+        return _TONE_DIM
+    if charging:
+        return _TONE_CHARGE
+    if level >= 50:
+        return _ACCENT_TONES.get(str(accent or "mint").lower(), _ACCENT_TONES["mint"])
+    if level >= 20:
+        return _TONE_AMBER
+    return _TONE_RED
 
 
 # ---------------------------------------------------------------------------
@@ -334,24 +483,208 @@ def _tray_style() -> str:
         return "tile"
 
 
+def _tray_accent() -> str:
+    """托盘当前强调色名，给 auto 的曜石仪表用；取不到就当 mint。"""
+    try:
+        return str(_host_module().ICON_OPTIONS.get("accent") or "mint").lower()
+    except Exception:
+        return "mint"
+
+
+def _peek_tray_accent() -> str:
+    """只读已载入的托盘选项（给悬停卡片用，不在渲染时触发任何模块导入）。"""
+    import sys
+    for modname in ("__main__", "razer_tray"):
+        mod = sys.modules.get(modname)
+        opts = getattr(mod, "ICON_OPTIONS", None)
+        if isinstance(opts, dict):
+            try:
+                return str(opts.get("accent") or "mint").lower()
+            except Exception:
+                return "mint"
+    return "mint"
+
+
+# ---------------------------------------------------------------------------
+# 曜石仪表（signature / auto）
+# ---------------------------------------------------------------------------
+
+_SIG_SS = 4          # 形状层超采样倍数；文字层不参与缩放，直接按目标 DPI 由 FreeType 栅格化
+_SIG_H = 36.0        # 胶囊逻辑高度（比旧版更扁一点，@125% 为 45px，贴在 60px 任务栏里不顶格）
+
+
+def _render_signature(level, charging, scale, hover, accent, width, bg):
+    tone = _widget_tone(level, charging, accent)
+    sig, bright, deep, ink, glow = (tone["signal"], tone["bright"], tone["deep"],
+                                    tone["ink"], tone["glow"])
+    ss = _SIG_SS
+    h = max(12, int(round(_SIG_H * scale)))
+    pad_l = int(round(11.0 * scale))
+    glyph_w = int(round(25.0 * scale))
+    gap = int(round(7.2 * scale))
+    pad_r = int(0.5 + 11.4 * scale)
+    fpx = max(10, int(round(22.0 * scale)))
+    ppx = max(8, int(round(15.6 * scale)))
+    font = _display_font(fpx, "Semibold Display")
+    pfont = _display_font(ppx, "Semibold Display")
+    label = "--" if level is None else str(int(level))
+    db = font.getbbox(label)
+    rb = font.getbbox("0")
+    pb = pfont.getbbox("%")
+    unit_gap = max(1, int(round(1.15 * scale)))
+    if level is None:
+        unit_gap = max(0, int(round(0.3 * scale)))
+    text_w = (db[2] - db[0]) + unit_gap + (pb[2] - pb[0])
+    w = int(width) if width is not None else (pad_l + glyph_w + gap + text_w + pad_r)
+    w = max(8, w)
+    big_w, big_h = w * ss, h * ss
+    q = scale * ss
+
+    # 石墨底：顶部受一点环境光，向下沉到近黑；悬停整体抬起一档。
+    if hover:
+        stops = [(0.0, (46, 54, 64)), (0.48, (29, 35, 43)), (1.0, (17, 21, 27))]
+    else:
+        stops = [(0.0, (35, 41, 49)), (0.46, (21, 25, 32)), (1.0, (12, 15, 20))]
+    mask = Image.new("L", (big_w, big_h), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, big_w - 1, big_h - 1],
+                                           radius=big_h / 2.0, fill=255)
+    layer = _vgrad((big_w, big_h), stops).convert("RGBA")
+    layer.putalpha(mask)
+
+    # 仪表背后的强调色氛围光 + 右侧很淡的冷色环境反光（保持石墨为主，不染成霓虹底板）。
+    gcx = (pad_l + glyph_w * 0.5) * ss + q
+    gcy = big_h * 0.52
+    amb = Image.new("RGBA", (big_w, big_h), (0, 0, 0, 0))
+    ad = ImageDraw.Draw(amb)
+    rx, ry = big_h * (0.90 if not hover else 1.02), big_h * 0.64
+    ad.ellipse([gcx - rx, gcy - ry, gcx + rx, gcy + ry],
+               fill=glow + (52 if hover else 36,))
+    ad.ellipse([big_w * 0.63, big_h * 0.1, big_w * 1.12, big_h * 0.9],
+               fill=(130, 154, 180, 16 if not hover else 22))
+    amb = amb.filter(ImageFilter.GaussianBlur(big_h * 0.105))
+    amb.putalpha(ImageChops.multiply(amb.getchannel("A"), mask))
+    layer = Image.alpha_composite(layer, amb)
+
+    # 发丝描边：上缘亮、下缘隐去，颜色只带一点信号色，避免亚克力任务栏上出现死白亮圈。
+    rim_w = max(1, int(round(0.92 * scale))) * ss
+    rim_a = Image.new("L", (big_w, big_h), 0)
+    ImageDraw.Draw(rim_a).rounded_rectangle([0, 0, big_w - 1, big_h - 1],
+                                            radius=big_h / 2.0, outline=255, width=rim_w)
+    ramp = Image.new("L", (1, big_h))
+    rp = ramp.load()
+    top, mid, bot = (86, 44, 24) if hover else (62, 32, 16)
+    for y in range(big_h):
+        t = y / float(max(1, big_h - 1))
+        v = top + (mid - top) * (t / 0.5) if t < 0.5 else mid + (bot - mid) * ((t - 0.5) / 0.5)
+        rp[0, y] = int(round(v))
+    rim_alpha = ImageChops.multiply(rim_a, ramp.resize((big_w, big_h), Image.Resampling.BILINEAR))
+    rim = Image.new("RGBA", (big_w, big_h), _mix_rgb(sig, _WHITE, 0.62) + (0,))
+    rim.putalpha(rim_alpha)
+    layer = Image.alpha_composite(layer, rim)
+
+    # 电量仪表：圆角电池轮廓 + 内部按比例铺满的渐变能量柱；充电时换成发光闪电。
+    fx = Image.new("RGBA", (big_w, big_h), (0, 0, 0, 0))
+    amount = 0.0 if level is None else max(0.0, min(100.0, float(level))) / 100.0
+    fill_rgba = None
+    bloom = None
+    if level is not None and charging:
+        hh = 20.8 * q
+        ww = hh * 0.60
+        cx = (pad_l + glyph_w * 0.5) * ss + 0.25 * q
+        cy = big_h / 2.0 + 0.15 * q
+        pts = [(cx + ww * 0.10, cy - hh / 2.0),
+               (cx - ww * 0.56, cy + hh * 0.065),
+               (cx - ww * 0.055, cy + hh * 0.065),
+               (cx - ww * 0.16, cy + hh / 2.0),
+               (cx + ww * 0.56, cy - hh * 0.10),
+               (cx + ww * 0.035, cy - hh * 0.10)]
+        bm = Image.new("L", (big_w, big_h), 0)
+        ImageDraw.Draw(bm).polygon(pts, fill=255)
+        fill_rgba = _vgrad((big_w, big_h), [(0.0, _mix_rgb(bright, _WHITE, 0.25)),
+                                             (0.48, sig), (1.0, _mix_rgb(sig, deep, 0.28))]).convert("RGBA")
+        fill_rgba.putalpha(bm)
+        halo = bm.filter(ImageFilter.GaussianBlur(q * 1.9)).point(lambda v: min(255, int(v * 1.55)))
+        bloom = Image.new("RGBA", (big_w, big_h), glow + (0,))
+        bloom.putalpha(ImageChops.multiply(halo, mask))
+    else:
+        bw, bh = 22.0 * q, 12.6 * q
+        total = bw + 3.0 * q
+        x0 = pad_l * ss + (glyph_w * ss - total) / 2.0
+        cy = big_h / 2.0
+        y0, y1 = cy - bh / 2.0, cy + bh / 2.0
+        stroke = max(1, int(round(1.36 * q)))
+        fx_draw = ImageDraw.Draw(fx)
+        fx_draw.rounded_rectangle([x0, y0, x0 + bw, y1], radius=4.3 * q,
+                                  fill=sig + (30,), outline=sig + (232,), width=stroke)
+        nub_w, nub_h = 1.95 * q, bh * 0.38
+        nx0 = x0 + bw + 1.05 * q
+        fx_draw.rounded_rectangle([nx0, cy - nub_h / 2.0, nx0 + nub_w, cy + nub_h / 2.0],
+                                  radius=nub_w * 0.48, fill=bright + (226,))
+        if amount > 0:
+            inset = 2.15 * q
+            ix0, ix1 = x0 + inset, x0 + bw - inset
+            iy0, iy1 = y0 + inset, y1 - inset
+            fw = max(1.4 * q, (ix1 - ix0) * amount)
+            fillmask = Image.new("L", (big_w, big_h), 0)
+            ImageDraw.Draw(fillmask).rounded_rectangle(
+                [ix0, iy0, ix0 + fw, iy1],
+                radius=min((iy1 - iy0) / 2.0, fw / 2.0), fill=255)
+            fill_rgba = _vgrad((big_w, big_h), [(0.0, _mix_rgb(bright, _WHITE, 0.18)),
+                                                (0.50, sig),
+                                                (1.0, _mix_rgb(sig, deep, 0.55))]).convert("RGBA")
+            fill_rgba.putalpha(fillmask)
+            bloom_mask = fillmask.filter(ImageFilter.GaussianBlur(q * 1.25)).point(lambda v: int(v * 0.42))
+            bloom = Image.new("RGBA", (big_w, big_h), glow + (0,))
+            bloom.putalpha(ImageChops.multiply(bloom_mask, mask))
+    if bloom is not None:
+        layer = Image.alpha_composite(layer, bloom)
+    if fill_rgba is not None:
+        layer = Image.alpha_composite(layer, fill_rgba)
+    layer = Image.alpha_composite(layer, fx)
+
+    # 形状层降采样后与任务栏采样底色合成；透明角精确回到 bg，圆边则是 bg 与石墨的平滑过渡。
+    layer = layer.resize((w, h), Image.Resampling.LANCZOS)
+    canvas = Image.new("RGBA", (w, h), tuple(bg) + (255,))
+    canvas = Image.alpha_composite(canvas, layer).convert("RGB")
+
+    # 读数：近白大数字 + 小一号、同基线的强调色百分号；位置按字形墨迹而不是行框对齐。
+    origin_y = int(round(h / 2.0 - (rb[1] + rb[3]) / 2.0))
+    xd = pad_l + glyph_w + gap - db[0]
+    draw = ImageDraw.Draw(canvas)
+    draw.text((xd, origin_y), label, font=font, fill=ink)
+    baseline = origin_y + rb[3]
+    xp = pad_l + glyph_w + gap + (db[2] - db[0]) + unit_gap - pb[0]
+    pct_col = sig if level is not None else _mix_rgb(sig, (190, 200, 212), 0.45)
+    draw.text((xp, baseline - pb[3]), "%", font=pfont, fill=pct_col)
+    return canvas, w, h
+
+
 def render_capsule(level, charging, scale, hover=False, show_icon=True, width=None,
                    icon_style=None, bg=None):
-    """画胶囊，返回 (PIL.Image, 宽, 高)。
+    """画任务栏上的电量胶囊，返回 (PIL.Image, 宽, 高)。
 
-    两种形态：
-    * `ring`（默认）：细圆环 + 「86%」文字，圆环按电量铺、充电时换色。
-    * `auto`：直接画托盘那套样式图标——**图标自己就带数字**，所以不再另外写一遍
-      百分比，图标画得更大（1.6 倍），整体宽度也跟着收窄。
-      「轻量数字」样式本身就是纯数字，这时候退回纯文字，不重复画图标。
+    * `signature`（默认）：曜石仪表——石墨胶囊里一枚随电量注满的电池（充电时换成闪电），
+      大号近白读数配小一号的强调色百分号；充足/偏低/告急分别走薄荷伏特、琥珀、珊瑚红。
+    * `auto`：同一套仪表，但充足档的强调色跟随托盘当前 icon_accent，不再把托盘图标
+      原样贴过来（旧做法在「轻量数字」下只有薄荷色文字和下划线，浅色任务栏还发飘）。
+    * `ring`：1.5 起的细圆环 + 百分比，保留为经典样式；`show_icon=False` 也沿用旧的纯文字回退。
 
     `bg` 是贴图用的底色（默认 KEY）。Tk 的 -transparentcolor 只认"完全等于这个颜色"
-    的像素，抗锯齿边缘是半透明的，混到默认的深色 KEY 上就会留一圈黑边（用户反馈
-    "锯齿太严重"）。所以调用方会传任务栏的实际底色进来，边缘混色就等于底色，
-    看起来才是平滑的。
+    的像素；曜石仪表把形状层按目标 DPI 超采样后与 bg 合成，文字直接按目标尺寸栅格化，
+    因此深浅任务栏、亚克力透色和 100%–200% 缩放下边缘都保持干净。
+
+    返回的图片始终是不透明 RGB，宽高为物理像素，和旧接口一致。
     """
     bg = KEY_RGB if bg is None else bg
     style = icon_style or WIDGET_ICON_STYLE
-    icon_mode = show_icon and style not in (None, "", "ring")
+    if show_icon and style not in (None, "", "ring"):
+        accent = "mint" if style == "signature" else _tray_accent()
+        return _render_signature(level, charging, scale, hover, accent, width, bg)
+    return _render_classic_capsule(level, charging, scale, hover, show_icon, width, style, bg)
+
+
+def _render_classic_capsule(level, charging, scale, hover, show_icon, width, style, bg):
+    """经典细圆环/纯文字回退，坐标与配色保持 1.5 以来的样子。"""
     h = int(round(CAPSULE_H * scale))
     font = _font(int(round(FONT_SIZE * scale)))
     text = "--%" if level is None else "%d%%" % int(level)
@@ -360,14 +693,9 @@ def render_capsule(level, charging, scale, hover=False, show_icon=True, width=No
     text_w = box[2] - box[0]
     text_h = box[3] - box[1]
     pad = int(round(PAD * scale))
-
-    if icon_mode:
-        icon_w = int(round(CAPSULE_H * 0.98 * scale))
-        w = width or (pad * 2 + icon_w + int(round(3 * scale)))
-    else:
-        icon_w = int(round(ICON_W * scale)) if show_icon else 0
-        gap = int(round(GAP * scale)) if show_icon else 0
-        w = width or (pad * 2 + icon_w + gap + text_w + int(round(3 * scale)))
+    icon_w = int(round(ICON_W * scale)) if show_icon else 0
+    gap = int(round(GAP * scale)) if show_icon else 0
+    w = width or (pad * 2 + icon_w + gap + text_w + int(round(3 * scale)))
 
     img = Image.new("RGB", (w, h), bg)
     draw = ImageDraw.Draw(img, "RGBA")
@@ -379,12 +707,6 @@ def render_capsule(level, charging, scale, hover=False, show_icon=True, width=No
 
     color = TEXT_DIM if level is None else level_color(level, charging)
     x = pad
-    if icon_mode:
-        icon = _widget_icon(level, charging, scale, style, box_size=icon_w)
-        if icon is not None:
-            img.paste(icon, (x, (h - icon.height) // 2), icon)
-        return img, w, h
-
     if show_icon:
         icon = _widget_icon(level, charging, scale, style)
         if icon is not None:
@@ -399,9 +721,9 @@ def render_capsule(level, charging, scale, hover=False, show_icon=True, width=No
 
 
 def _widget_icon(level, charging, scale, style=None, box_size=None):
-    """小组件图标：ring 用我们自己的细圆环，其他样式复用托盘那套画法。"""
+    """小组件/托盘的方形图标：ring（及新仪表无方形图标时的兜底）用细圆环，其他复用托盘画法。"""
     style = WIDGET_ICON_STYLE if style is None else style
-    if style in (None, "", "ring"):
+    if style in (None, "", "ring", "signature"):
         return _ring_icon(level, charging, scale)
     try:
         rt = _host_module()
@@ -429,45 +751,201 @@ def _ring_icon(level, charging, scale):
     return img.resize((d, d), Image.LANCZOS)
 
 
-def render_tooltip(name, level, charging, estimate_text, when_text, scale, bg=None):
-    """悬停卡片：设备名 / 电量 / 预计 / 数据时间。"""
-    pad_x = int(round(12 * scale))
-    pad_y = int(round(9 * scale))
-    title_font = _font(int(round(TIP_TITLE * scale)))
-    big_font = _font(int(round(TIP_BIG * scale)))
-    small_font = _font(int(round(TIP_SMALL * scale)))
+def render_tooltip(name, level, charging, estimate_text, when_text, scale, bg=None, accent=None):
+    """悬停卡片：深色石墨玻璃 + 顶部受光描边，返回 (PIL.Image, 宽, 高)。
 
-    title = (name or "鼠标")[:26]
-    pct = "--%" if level is None else "%d%%" % int(level)
+    版式仍是五件事：设备名、大号电量、状态、预计、数据时间。电量用大号细体衬线数字
+    （与 WebView 仪表同一种光学字号）配状态色；状态收进带 LED 的胶囊徽标；预计行用
+    较亮的正文色，数据时间降到次级灰。空行自动省略并收高卡片。`bg` 是任务栏采样底色。
+    """
+    bg = KEY_RGB if bg is None else bg
+    accent = accent or _peek_tray_accent()
+    tone = _widget_tone(level, charging, accent)
+    sig, ink, glow = tone["signal"], tone["ink"], tone["glow"]
+    title_text = (name or "鼠标")[:26]
+    digits = "--" if level is None else str(int(level))
     status = "充电中" if charging else ("放电中" if level is not None else "等待读数")
-    lines = [estimate_text, when_text]
-    lines = [ln for ln in lines if ln]
+    estimate_text = estimate_text or ""
+    when_text = when_text or ""
 
-    probe = ImageDraw.Draw(Image.new("RGB", (8, 8)))
-    title_w = probe.textbbox((0, 0), title, font=title_font)[2]
-    pct_w = probe.textbbox((0, 0), pct, font=big_font)[2]
-    line_ws = [probe.textbbox((0, 0), ln, font=small_font)[2] for ln in lines]
-    w = max(title_w, pct_w + int(round(70 * scale)), max(line_ws) if line_ws else 0) + pad_x * 2
-    w = max(int(round(170 * scale)), min(int(round(300 * scale)), w))
-    h = pad_y * 2 + int(round(16 * scale)) + int(round(28 * scale)) + int(round(16 * scale)) * len(lines)
+    tpx = max(10, int(round(13.4 * scale)))
+    bpx = max(16, int(round(31.0 * scale)))
+    upx = max(10, int(round(11.0 * scale)))
+    cpx = max(10, int(round(11.0 * scale)))
+    epx = max(10, int(round(11.3 * scale)))
+    wpx = max(9, int(round(10.4 * scale)))
+    tfont = _cjk_font(tpx, "bold")
+    bfont = _display_font(bpx, "Light Display")
+    ufont = _display_font(upx, "Semibold Display")
+    cfont = _cjk_font(cpx, "bold")
+    efont = _cjk_font(epx, "regular")
+    wfont = _cjk_font(wpx, "regular")
 
-    img = Image.new("RGB", (w, h), KEY_RGB if bg is None else bg)
-    draw = ImageDraw.Draw(img, "RGBA")
-    draw.rounded_rectangle([0, 0, w - 1, h - 1], radius=int(round(10 * scale)),
-                           fill=CARD_BG)
+    tb = tfont.getbbox(title_text)
+    rb = bfont.getbbox("0")
+    db = bfont.getbbox(digits)
+    ub = ufont.getbbox("%")
+    cb = cfont.getbbox(status)
+    eb = efont.getbbox(estimate_text) if estimate_text else None
+    wb = wfont.getbbox(when_text) if when_text else None
 
-    y = pad_y
-    draw.text((pad_x, y), title, font=title_font, fill=(232, 230, 240, 255))
-    y += int(round(17 * scale))
-    draw.text((pad_x, y - int(round(2 * scale))), pct, font=big_font,
-              fill=(TEXT_DIM if level is None else level_color(level, charging)) + (255,))
-    draw.text((pad_x + pct_w + int(round(8 * scale)), y + int(round(8 * scale))),
-              status, font=small_font, fill=TEXT_DIM + (255,))
-    y += int(round(26 * scale))
-    for ln in lines:
-        draw.text((pad_x, y), ln, font=small_font, fill=TEXT_DIM + (255,))
-        y += int(round(16 * scale))
-    return img, w, h
+    pad_x = int(round(16.6 * scale))
+    pad_top = int(round(15.4 * scale))
+    pad_bot = int(round(15.2 * scale))
+    radius = int(round(17.0 * scale))
+    gap_unit = max(1, int(round(1.6 * scale)))
+    if level is None:
+        gap_unit = max(0, int(round(0.3 * scale)))
+    big_w = (db[2] - db[0]) + gap_unit + (ub[2] - ub[0])
+
+    chip_h = int(round(21.5 * scale))
+    chip_padx = int(round(8.6 * scale))
+    dot_d = max(4, int(round(4.6 * scale)))
+    dot_gap = int(round(5.2 * scale))
+    chip_w = chip_padx * 2 + dot_d + dot_gap + (cb[2] - cb[0])
+    gap_chip = int(round(11.5 * scale))
+    row2_w = big_w + gap_chip + chip_w
+
+    title_w = tb[2] - tb[0]
+    line_ws = [((b[2] - b[0]) if b else 0) for b in (eb, wb)]
+    content_w = max(title_w, row2_w, max(line_ws))
+    w = max(int(round(232.0 * scale)), min(int(round(382.0 * scale)), content_w + 2 * pad_x))
+
+    # 竖向节奏：标题 -> 读数行 -> 发丝分隔线 -> 预计 -> 数据时间。
+    y_ink = pad_top
+    title_oy = y_ink - tb[1]
+    title_bottom = y_ink + (tb[3] - tb[1])
+    big_ink_top = title_bottom + int(round(8.4 * scale))
+    big_oy = big_ink_top - rb[1]
+    big_bottom = big_oy + rb[3]
+    row2_center = (big_oy + rb[1] + big_bottom) / 2.0
+    chip_top = int(round(row2_center - chip_h / 2.0))
+    chip_bottom = chip_top + chip_h
+    chip_x = pad_x + big_w + gap_chip
+
+    has_detail = bool(estimate_text or when_text)
+    e_oy = w_oy = None
+    div_y = None
+    if has_detail:
+        div_y = big_bottom + int(round(10.6 * scale))
+        detail_top = div_y + int(round(10.6 * scale))
+        if estimate_text:
+            e_oy = detail_top - eb[1]
+            e_bottom = detail_top + (eb[3] - eb[1])
+        else:
+            e_bottom = detail_top
+        if when_text:
+            wy = (e_bottom + int(round(4.6 * scale))) if estimate_text else detail_top
+            w_oy = wy - wb[1]
+            last_bottom = wy + (wb[3] - wb[1])
+        else:
+            last_bottom = e_bottom
+        h = last_bottom + pad_bot
+    else:
+        h = max(big_bottom, chip_bottom) + pad_bot
+    w, h = int(w), int(h)
+
+    ss = _SIG_SS
+    bw, bh = w * ss, h * ss
+    q = scale * ss
+    mask = Image.new("L", (bw, bh), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, bw - 1, bh - 1], radius=radius * ss, fill=255)
+    layer = _vgrad((bw, bh), [(0.0, (34, 40, 48)), (0.38, (22, 26, 33)), (1.0, (13, 16, 21))]).convert("RGBA")
+    layer.putalpha(mask)
+
+    # 读数区背后一汪很淡的状态色辉光，右上角一点冷色玻璃反光。
+    amb = Image.new("RGBA", (bw, bh), (0, 0, 0, 0))
+    ad = ImageDraw.Draw(amb)
+    gx = (pad_x + big_w * 0.42) * ss
+    gy = (row2_center - chip_h * 0.05) * ss + q * 3
+    ad.ellipse([gx - q * 57, gy - q * 27, gx + q * 57, gy + q * 27], fill=glow + (58,))
+    ad.ellipse([bw * 0.63, -bh * 0.42, bw * 1.08, bh * 0.66], fill=(118, 150, 186, 27))
+    amb = amb.filter(ImageFilter.GaussianBlur(q * 14))
+    amb.putalpha(ImageChops.multiply(amb.getchannel("A"), mask))
+    layer = Image.alpha_composite(layer, amb)
+
+    rim_px = max(1, int(round(1.0 * scale))) * ss
+    rim_a = Image.new("L", (bw, bh), 0)
+    ImageDraw.Draw(rim_a).rounded_rectangle([0, 0, bw - 1, bh - 1], radius=radius * ss,
+                                            outline=255, width=rim_px)
+    ramp = Image.new("L", (1, bh))
+    rp = ramp.load()
+    top, mid, bot = 92, 40, 22
+    for y in range(bh):
+        t = y / float(max(1, bh - 1))
+        v = top + (mid - top) * (t / 0.42) if t < 0.42 else mid + (bot - mid) * ((t - 0.42) / 0.58)
+        rp[0, y] = int(round(v))
+    rim_alpha = ImageChops.multiply(rim_a, ramp.resize((bw, bh), Image.Resampling.BILINEAR))
+    rim_col = _mix_rgb(sig, (224, 234, 244), 0.78) if level is not None else (198, 211, 224)
+    rim = Image.new("RGBA", (bw, bh), rim_col + (0,))
+    rim.putalpha(rim_alpha)
+    layer = Image.alpha_composite(layer, rim)
+
+    if div_y is not None:
+        dl = Image.new("RGBA", (bw, bh), (0, 0, 0, 0))
+        dd = ImageDraw.Draw(dl)
+        x0, x1 = pad_x * ss, (w - pad_x) * ss
+        yy = int(round(div_y * ss))
+        th = max(1, int(round(0.72 * scale))) * ss
+        dd.rectangle([x0, yy, x1, yy + th], fill=_mix_rgb(sig, (214, 226, 238), 0.80) + (255,))
+        line_ramp = Image.new("L", (bw, 1), 0)
+        lp = line_ramp.load()
+        for x in range(bw):
+            if x0 <= x <= x1:
+                lp[x, 0] = int(round(36 + (17 - 36) * ((x - x0) / float(max(1, x1 - x0)))))
+        line_ramp = line_ramp.resize((bw, bh), Image.Resampling.BILINEAR)
+        dl.putalpha(ImageChops.multiply(dl.getchannel("A"), line_ramp))
+        layer = Image.alpha_composite(layer, dl)
+
+    # 状态徽标：信号色只在底板、描边、LED 上轻轻体现，文字稍微提亮保证小字号可读。
+    bx0 = chip_x * ss
+    bx1 = (chip_x + chip_w) * ss - 1
+    by0, by1 = chip_top * ss, chip_bottom * ss - 1
+    glowm = Image.new("L", (bw, bh), 0)
+    ImageDraw.Draw(glowm).ellipse([bx0, by0, bx1, by1], fill=44)
+    glowm = glowm.filter(ImageFilter.GaussianBlur(q * 2.2))
+    chip_glow = Image.new("RGBA", (bw, bh), glow + (0,))
+    chip_glow.putalpha(glowm)
+    layer = Image.alpha_composite(layer, chip_glow)
+    plate = Image.new("RGBA", (bw, bh), (0, 0, 0, 0))
+    ImageDraw.Draw(plate).rounded_rectangle(
+        [bx0, by0, bx1, by1], radius=(by1 - by0) / 2.0,
+        fill=_mix_rgb((22, 27, 34), sig, 0.13) + (236,),
+        outline=_mix_rgb((36, 44, 54), sig, 0.38) + (190,), width=ss)
+    layer = Image.alpha_composite(layer, plate)
+    dcx = bx0 + (chip_padx + dot_d / 2.0) * ss
+    dcy = (by0 + by1) / 2.0
+    dr = dot_d / 2.0 * ss
+    dg = Image.new("L", (bw, bh), 0)
+    ImageDraw.Draw(dg).ellipse([dcx - dr * 1.5, dcy - dr * 1.5, dcx + dr * 1.5, dcy + dr * 1.5], fill=200)
+    dg = dg.filter(ImageFilter.GaussianBlur(dr * 0.9))
+    dot_glow = Image.new("RGBA", (bw, bh), glow + (0,))
+    dot_glow.putalpha(dg)
+    layer = Image.alpha_composite(layer, dot_glow)
+    dot = Image.new("RGBA", (bw, bh), (0, 0, 0, 0))
+    ImageDraw.Draw(dot).ellipse([dcx - dr, dcy - dr, dcx + dr, dcy + dr],
+                                fill=_mix_rgb(sig, _WHITE, 0.12) + (255,))
+    layer = Image.alpha_composite(layer, dot)
+
+    layer = layer.resize((w, h), Image.Resampling.LANCZOS)
+    canvas = Image.alpha_composite(Image.new("RGBA", (w, h), tuple(bg) + (255,)), layer).convert("RGB")
+    draw = ImageDraw.Draw(canvas)
+
+    draw.text((pad_x - tb[0], title_oy), title_text, font=tfont, fill=(238, 243, 248))
+    draw.text((pad_x - db[0], big_oy), digits, font=bfont,
+              fill=ink if level is not None else _TONE_DIM["ink"])
+    draw.text((pad_x + (db[2] - db[0]) + gap_unit - ub[0], big_bottom - ub[3]), "%", font=ufont,
+              fill=sig if level is not None else _mix_rgb(sig, (184, 198, 212), 0.5))
+    ctext_x = chip_x + chip_padx + dot_d + dot_gap - cb[0]
+    c_oy = int(round((chip_top + chip_bottom) / 2.0 - (cb[1] + cb[3]) / 2.0))
+    chip_fg = (_mix_rgb(sig, _WHITE, 0.12) if level is not None
+               else _mix_rgb(sig, (190, 205, 220), 0.42))
+    draw.text((ctext_x, c_oy), status, font=cfont, fill=chip_fg)
+    if estimate_text:
+        draw.text((pad_x - eb[0], e_oy), estimate_text, font=efont, fill=(207, 217, 228))
+    if when_text:
+        draw.text((pad_x - wb[0], w_oy), when_text, font=wfont, fill=(146, 159, 173))
+    return canvas, w, h
 
 
 # ---------------------------------------------------------------------------
@@ -660,8 +1138,11 @@ class TaskbarWidget(object):
             return
         bg = getattr(self, "_bg_hex", None)
         bg_rgb = tuple(int(bg[i:i + 2], 16) for i in (1, 3, 5)) if bg else KEY_RGB
+        # signature 固定薄荷 volt，悬停卡片用同一主色；auto / ring 仍跟随托盘强调色。
+        tip_accent = "mint" if getattr(self, "icon_style", WIDGET_ICON_STYLE) == "signature" else None
         img, w, h = render_tooltip(self._name, self._level, self._charging,
-                                   self._estimate, self._when, self.scale, bg=bg_rgb)
+                                   self._estimate, self._when, self.scale,
+                                   bg=bg_rgb, accent=tip_accent)
         try:
             self.tip.configure(bg=bg or KEY)
             self.tip_canvas.configure(bg=bg or KEY)
@@ -786,7 +1267,7 @@ class TaskbarWidget(object):
 
     # -- 数据 --------------------------------------------------------------
     def set_icon_style(self, style):
-        """切换小组件图标样式（ring=细圆环，其他=跟随托盘图标）。"""
+        """切换小组件样式（signature=曜石仪表；auto=同款、配色跟随托盘；ring=经典细圆环）。"""
         if style != self.icon_style:
             self._log("图标样式 -> %s" % style)
             self.icon_style = style

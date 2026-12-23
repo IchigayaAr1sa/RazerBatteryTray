@@ -12,14 +12,18 @@
 
 配色照 `theme_catalog` 的常量：薄荷 `#a6f5bf`、蓝 `#7bc9d3`、紫 `#cdb0dd`、
 橙 `#f1b77e`、粉 `#ff9c9c`、低电 `#ff687d`、深底 `#14201b`。
+
+以上是 `hide_bg=True`（透明底）的输出。`hide_bg=False` 改走独立的曜石仪表图标
+渲染：圆角石墨渐变底板、状态色氛围光与描边、近白读数；透明底路径保持逐字节不变。
 """
 
 from __future__ import annotations
 
+import math
 import os
 from typing import Optional, Sequence
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 ACCENTS = {
     "mint": (166, 245, 191),
@@ -144,13 +148,317 @@ def _mix(a, b, f):
     return tuple(int(round(a[i] + (b[i] - a[i]) * f)) for i in range(3))
 
 
+# ---------------------------------------------------------------------------
+# 不透明模式：曜石仪表图标（hide_bg=False）
+#
+# 透明底那套几何与像素输出保持不变；这里只在关闭透明底时启用，用一块自绘的
+# 石墨/曜石圆角底板承托原来的六种造型。读数统一提亮为带状态色温的近白，颜色
+# 留给轮廓、能量柱、弧线和电池填充去表达；电池的数字额外加深色描边，因此在
+# 亮色填充与深色空腔上方都保持清晰。
+# ---------------------------------------------------------------------------
+
+_OB_TOP = (40, 47, 58)
+_OB_MID = (23, 29, 38)
+_OB_BOTTOM = (13, 17, 24)
+_OB_RIM = (218, 230, 244)
+_OB_MUTED = (150, 166, 184)
+_OB_INK = (247, 250, 250)
+
+# 电池填充用的深色宝石色阶（上→下）。刻意压住亮度：近白读数压在最亮的填充顶部仍有
+# 约 4.5:1 以上的对比度，不再需要描边，数字在亮区与暗区上方都保持干净利落。
+_OB_FILLS = {
+    "mint": ((24, 128, 92), (16, 88, 72)),
+    "blue": ((22, 116, 144), (16, 84, 112)),
+    "purple": ((126, 94, 175), (84, 58, 126)),
+    "orange": ((170, 94, 44), (122, 62, 32)),
+    "pink": ((173, 69, 97), (126, 44, 70)),
+}
+
+
+def _ob_tone(level: Optional[int], charging: bool, accent: str) -> dict:
+    """不透明模式的状态色：不受浅色任务栏降饱和影响（石墨底本身恒为深色）。"""
+    fill_top = fill_bottom = None
+    if level is None:
+        signal = _OB_MUTED
+        ink = (190, 202, 216)
+        glow_alpha = 22
+    elif charging:
+        signal = CHARGING
+        ink = _mix((240, 250, 255), signal, 0.16)
+        glow_alpha = 48
+        fill_top, fill_bottom = (24, 116, 168), (18, 88, 132)
+    elif level <= 20:
+        signal = LOW
+        ink = _mix((255, 244, 244), signal, 0.15)
+        glow_alpha = 46
+        fill_top, fill_bottom = (193, 58, 79), (138, 38, 58)
+    else:
+        key = accent if accent in _OB_FILLS else "mint"
+        signal = ACCENTS[key]
+        ink = _mix(_OB_INK, signal, 0.10)
+        glow_alpha = 42
+        fill_top, fill_bottom = _OB_FILLS[key]
+    return {
+        "signal": signal,
+        "fill_top": fill_top,
+        "fill_bottom": fill_bottom,
+        "ink": ink,
+        "glow_alpha": glow_alpha,
+    }
+
+
+def _vgrad_rgb(w: int, h: int, stops) -> Image.Image:
+    strip = Image.new("RGB", (1, max(1, h)))
+    px = strip.load()
+    for y in range(h):
+        t = y / float(max(1, h - 1))
+        value = stops[-1][1]
+        for i in range(len(stops) - 1):
+            p0, c0 = stops[i]
+            p1, c1 = stops[i + 1]
+            if t <= p1 or i == len(stops) - 2:
+                f = 0.0 if p1 == p0 else max(0.0, min(1.0, (t - p0) / float(p1 - p0)))
+                value = _mix(c0, c1, f)
+                break
+        px[0, y] = value
+    return strip.resize((w, h), Image.Resampling.BILINEAR)
+
+
+def _ob_tile(S: int, p: float, ss: int, tone: dict, *, glow_box, rim_units: float,
+             rim_top: int, rim_mid: int, rim_bot: int, rim_color=None, glow_alpha=None) -> Image.Image:
+    """曜石底板：顶受光的石墨渐变 + 状态色氛围光 + 上亮下隐的发丝边。"""
+    W = H = S
+    radius = 24.0 * p
+    mask = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, W - 1, H - 1], radius=radius, fill=255)
+    layer = _vgrad_rgb(W, H, [(0.0, _OB_TOP), (0.46, _OB_MID), (1.0, _OB_BOTTOM)]).convert("RGBA")
+    layer.putalpha(mask)
+
+    gx, gy, rx, ry = [v * p for v in glow_box]
+    amb = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ad = ImageDraw.Draw(amb)
+    ad.ellipse([gx - rx, gy - ry, gx + rx, gy + ry], fill=tone["signal"] + (tone["glow_alpha"] if glow_alpha is None else glow_alpha,))
+    # 右上角一点偏冷的环境反光，让石墨不至于是一块死黑
+    ad.ellipse([W * 0.56, -H * 0.34, W * 1.10, H * 0.62], fill=(118, 152, 190, 20))
+    amb = amb.filter(ImageFilter.GaussianBlur(max(1.0, p * 8.2)))
+    amb.putalpha(ImageChops.multiply(amb.getchannel("A"), mask))
+    layer = Image.alpha_composite(layer, amb)
+
+    rim_w = max(ss, int(round(max(0.6, rim_units) * p)))
+    rim_a = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(rim_a).rounded_rectangle([0, 0, W - 1, H - 1], radius=radius, outline=255, width=rim_w)
+    ramp = Image.new("L", (1, H))
+    rp = ramp.load()
+    for y in range(H):
+        t = y / float(max(1, H - 1))
+        if t < 0.44:
+            v = rim_top + (rim_mid - rim_top) * (t / 0.44)
+        else:
+            v = rim_mid + (rim_bot - rim_mid) * ((t - 0.44) / 0.56)
+        rp[0, y] = int(round(v))
+    rim_alpha = ImageChops.multiply(rim_a, ramp.resize((W, H), Image.Resampling.BILINEAR))
+    col = _mix(_OB_RIM, tone["signal"], 0.30) if rim_color is None else tuple(rim_color)
+    rim = Image.new("RGBA", (W, H), col + (0,))
+    rim.putalpha(rim_alpha)
+    return Image.alpha_composite(layer, rim)
+
+
+def _ob_text(img: Image.Image, text: str, cx: float, cy: float, points: float,
+             max_width: float, color) -> None:
+    """在最终分辨率上直接栅格化文字（FreeType 抗锯齿），比整图超采样再缩小更利落。"""
+    size = img.width
+    px = max(6, int(round(points * size / 100.0)))
+    font = _font(px)
+    box = font.getbbox(text)
+    limit = max_width * size / 100.0
+    while (box[2] - box[0]) > limit and px > 5:
+        px -= 1
+        font = _font(px)
+        box = font.getbbox(text)
+    w = box[2] - box[0]
+    h = box[3] - box[1]
+    x = int(round(cx * size / 100.0 - w / 2.0 - box[0]))
+    y = int(round(cy * size / 100.0 - h / 2.0 - box[1]))
+    ImageDraw.Draw(img).text((x, y), text, font=font, fill=tuple(color) + (255,))
+
+
+def _ob_ring_arc(draw, box, start: float, end: float, width: int, fill) -> None:
+    """粗圆弧 + 圆头端帽（Pillow 自带 arc 是平头，且 width 向内生长）。"""
+    x0, y0, x1, y1 = box
+    sweep = end - start
+    if sweep >= 359.6:
+        draw.ellipse(box, outline=fill, width=width)
+        return
+    draw.arc(box, start=start, end=end, fill=fill, width=width)
+    cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+    rx = (x1 - x0) / 2.0 - width / 2.0
+    ry = (y1 - y0) / 2.0 - width / 2.0
+    r = width / 2.0
+    for ang in (start, end):
+        a = math.radians(ang)
+        px = cx + rx * math.cos(a)
+        py = cy + ry * math.sin(a)
+        draw.ellipse([px - r, py - r, px + r, py + r], fill=fill)
+
+
+def _render_opaque(style: str, level: Optional[int], charging: bool, size: int,
+                   accent: str, others: Optional[Sequence[int]], with_pct: Optional[bool]) -> Image.Image:
+    tone = _ob_tone(level, charging, accent)
+    signal, ink = tone["signal"], tone["ink"]
+    amount = _amt(level)
+    tight = size < 30
+    label_pct = (not tight) if with_pct is None else bool(with_pct)
+    ss = 8 if size <= 40 else (6 if size <= 72 else 4)
+    S = max(8, int(size)) * ss
+    p = S / 100.0
+    def RGBA(c, a=255):
+        return tuple(c) + (a,)
+
+    def rr(draw, x0, y0, x1, y1, radius, **kw):
+        draw.rounded_rectangle([x0 * p, y0 * p, x1 * p, y1 * p], radius=radius * p, **kw)
+
+    # ---- 各造型的底板气质与状态光位置 ----
+    if style == "ring":
+        layer = _ob_tile(S, p, ss, tone, glow_box=(50, 50, 47, 45), rim_units=1.0,
+                         rim_top=98, rim_mid=46, rim_bot=22)
+    elif style == "tile":
+        layer = _ob_tile(S, p, ss, tone, glow_box=(50, 57, 52, 45), rim_units=1.7,
+                         rim_top=188, rim_mid=144, rim_bot=108,
+                         rim_color=_mix(signal, (255, 255, 255), 0.24), glow_alpha=tone["glow_alpha"] + 12)
+    elif style == "pill":
+        layer = _ob_tile(S, p, ss, tone, glow_box=(34, 51, 46, 37), rim_units=1.0,
+                         rim_top=98, rim_mid=46, rim_bot=22)
+    elif style == "battery":
+        layer = _ob_tile(S, p, ss, tone, glow_box=(45, 51, 48, 39), rim_units=1.0,
+                         rim_top=98, rim_mid=46, rim_bot=22)
+    elif style == "digits":
+        layer = _ob_tile(S, p, ss, tone, glow_box=(50, 39, 53, 41), rim_units=1.0,
+                         rim_top=98, rim_mid=46, rim_bot=22)
+    else:  # compact
+        layer = _ob_tile(S, p, ss, tone, glow_box=(50, 50, 49, 45), rim_units=1.0,
+                         rim_top=98, rim_mid=46, rim_bot=22)
+    draw = ImageDraw.Draw(layer)
+    text_job = None
+    cells = []
+
+    # ---- 各造型的矢量层（全部在超采样分辨率画，最后统一缩小）----
+    if style == "ring":
+        box = [12.0 * p, 12.0 * p, 88.0 * p, 88.0 * p]
+        band = max(ss * 2, int(round((8.4 if tight else 4.6) * p)))
+        track_col = _mix((98, 116, 138), signal, 0.22)
+        draw.ellipse(box, outline=RGBA(track_col), width=band)
+        if amount > 0:
+            _ob_ring_arc(draw, box, -90.0, -90.0 + 360.0 * amount, band, RGBA(signal))
+        text_job = (_label(level, label_pct), 50, 50, 35 if tight else 29.5, 56 if tight else 54, ink)
+
+    elif style == "tile":
+        track_col = _mix((55, 67, 82), signal, 0.12)
+        rr(draw, 22, 76, 78, 84, 3.2, fill=RGBA(track_col))
+        if amount > 0:
+            rr(draw, 22, 76, 22 + 56 * amount, 84, 3.2, fill=RGBA(signal))
+        text_job = (_label(level, label_pct), 50, 40.5, 56 if tight else 37, 84, ink)
+
+    elif style == "pill":
+        rr(draw, 8, 26, 92, 74, 24, fill=RGBA(_mix((22, 29, 39), signal, 0.085)),
+           outline=RGBA(_mix(signal, (255, 255, 255), 0.08)), width=max(ss, int(round(1.55 * p))))
+        track_col = _mix((54, 65, 80), signal, 0.15)
+        rr(draw, 16, 37, 26, 63, 5, fill=RGBA(track_col))
+        if amount > 0:
+            top = 63 - 26 * amount
+            rr(draw, 16, top, 26, 63, min(5.0, (63 - top) / 2.0), fill=RGBA(signal))
+        text_job = (_label(level, label_pct), 60.5, 50, 45 if tight else 30, 59, ink)
+
+    elif style == "battery":
+        body_x0, body_x1, body_y0, body_y1 = 8.0, 86.0, 29.0, 71.0
+        cavity = _mix((7, 11, 17), signal, 0.025)
+        rr(draw, body_x0, body_y0, body_x1, body_y1, 12.5, fill=RGBA(cavity))
+        # 正极在填充之前画，电池轮廓最后压边
+        rr(draw, 89.0, 42.0, 95.0, 58.0, 3.0, fill=RGBA(_mix(signal, (255, 255, 255), 0.18)))
+        if amount > 0:
+            ix0, ix1, iy0, iy1 = 11.5, 82.5, 32.5, 67.5
+            fw = (ix1 - ix0) * amount
+            rad = min((iy1 - iy0) / 2.0, fw / 2.0)
+            mask = Image.new("L", (S, S), 0)
+            ImageDraw.Draw(mask).rounded_rectangle(
+                [ix0 * p, iy0 * p, (ix0 + fw) * p, iy1 * p], radius=rad * p, fill=255)
+            fill_rgba = _vgrad_rgb(S, S, [(iy0 / 100.0, tone["fill_top"]),
+                                          (iy1 / 100.0, tone["fill_bottom"])]).convert("RGBA")
+            fill_rgba.putalpha(mask)
+            layer = Image.alpha_composite(layer, fill_rgba)
+            draw = ImageDraw.Draw(layer)
+        rr(draw, body_x0, body_y0, body_x1, body_y1, 12.5,
+           outline=RGBA(_mix(signal, (255, 255, 255), 0.10)), width=max(ss, int(round(2.05 * p))))
+        # 深色宝石填充上的近白读数：不再描边，保留粗体的完整字重与清晰边缘。
+        text_job = (_label(level, label_pct), 46.5, 50, 44 if tight else 31.5, 62, _OB_INK)
+
+    elif style == "digits":
+        track_col = _mix((55, 67, 82), signal, 0.12)
+        if charging:
+            # 与透明版一样，充电时底部进度条位置换成闪电
+            _bolt(draw, p, 50, 79, 26 if tight else 21, _mix(signal, (255, 255, 255), 0.12))
+        else:
+            rr(draw, 14, 74, 86, 82, 4, fill=RGBA(track_col))
+            if amount > 0:
+                rr(draw, 14, 74, 14 + 72 * amount, 82, 4, fill=RGBA(signal))
+        # 18–24px 的托盘实寸下，把百分号让位给两位大数字，保证一眼能读清；显式 with_pct 仍尊重调用方。
+        digits_pct = (not tight) if with_pct is None else bool(with_pct)
+        text_job = (_label(level, digits_pct), 50, 38 if tight else 37,
+                    56 if tight else 40, 86 if tight else 92, ink)
+
+    else:  # compact：2×2 小电池格，嵌在同一块曜石底板上
+        values = ([level] + list(others or []) + [None] * 4)[:4]
+        for i, lv in enumerate(values):
+            x = 8.0 + (i % 2) * 45.0
+            y = 8.0 + (i // 2) * 45.0
+            cells.append((lv, x, y))
+            col = _OB_MUTED if lv is None else (LOW if lv <= 20 else ACCENTS.get(accent, ACCENTS["mint"]))
+            cell_fill = _mix((15, 21, 30), col, 0.105 if lv is not None else 0.045)
+            cell_edge = _mix(signal if lv is None else col, (255, 255, 255), 0.06)
+            rr(draw, x, y, x + 39.0, y + 39.0, 11.5, fill=RGBA(cell_fill), outline=RGBA(cell_edge),
+               width=max(ss, int(round(1.55 * p))))
+        for lv, x, y in cells:
+            if lv is None:
+                continue
+            col = LOW if lv <= 20 else ACCENTS.get(accent, ACCENTS["mint"])
+            # 进度槽 + 填充
+            track_col = _mix((31, 40, 53), col, 0.18)
+            rr(draw, x + 8.5, y + 28.0, x + 30.5, y + 32.6, 2.3, fill=RGBA(track_col))
+            amt = _amt(lv)
+            if amt > 0:
+                rr(draw, x + 8.5, y + 28.0, x + 8.5 + 22.0 * amt, y + 32.6, 2.3, fill=RGBA(col))
+
+    # 超采样形状层缩到最终尺寸（RGBA 预乘缩放，圆角干净）。
+    # Lanczos 会在圆角外留下 2–3/255 的负瓣/正瓣残响，清掉极低 alpha，避免浅色底上出现灰点。
+    icon = layer.resize((size, size), Image.Resampling.LANCZOS)
+    rr_, gg_, bb_, aa_ = icon.split()
+    icon = Image.merge("RGBA", (rr_, gg_, bb_, aa_.point(lambda v: 0 if v < 6 else v)))
+
+    # 读数在最终像素上栅格化：字重、指定墨色与抗锯齿都不经过缩放，边缘更利落、色彩不发漂。
+    if text_job is not None:
+        _ob_text(icon, *text_job)
+    elif style == "compact" and not tight:
+        for lv, x, y in cells:
+            if lv is None:
+                continue
+            col = LOW if lv <= 20 else ACCENTS.get(accent, ACCENTS["mint"])
+            _ob_text(icon, str(int(lv)), x + 19.5, y + 16.6, 19.5, 32, _mix(_OB_INK, col, 0.10))
+    return icon
+
+
 def render(style: str, level: Optional[int], charging: bool, size: int,
            accent: str = "mint", hide_bg: bool = True,
            others: Optional[Sequence[int]] = None,
            light: Optional[bool] = None,
            with_pct: Optional[bool] = None) -> Image.Image:
-    """画一个正方形图标。默认透明底——只画线条和数字，直接叠在任务栏上。"""
+    """画一个正方形图标。
+
+    默认 `hide_bg=True`：透明底，只画线条和数字，直接叠在任务栏上（输出与 2.0.0 逐字节一致）。
+    `hide_bg=False`：改用自绘的曜石仪表图标——石墨圆角底板 + 状态色强调 + 近白高对比读数。
+    """
     style = style if style in STYLE_KEYS else "tile"
+    if not hide_bg:
+        return _render_opaque(style, level, charging, size, accent if accent in ACCENTS else "mint",
+                              others, with_pct)
     acc = ACCENTS.get(accent, ACCENTS["mint"])
     is_light = taskbar_light() if light is None else light
     if is_light:                       # 浅色任务栏上把主色调深，否则飘
