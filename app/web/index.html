@@ -208,9 +208,9 @@
         </div>
         <div class="as-heading">
           <h2 id="appearanceTitle">外观设置</h2>
-          <p class="as-kicker" id="appearanceDesc">为电量图标挑选形状、色彩与显示位置，每次更改都立即生效。</p>
+          <p class="as-kicker" id="appearanceDesc">只显示会真正作用于当前电量显示的选项，所见即所得。</p>
         </div>
-        <span class="as-live" aria-hidden="true"><i></i>实时预览</span>
+        <span class="as-live"><i aria-hidden="true"></i>作用于 <span id="appearanceTargetText">当前显示位置</span></span>
         <button class="as-close" id="appearanceClose" type="button" aria-label="关闭外观设置" title="关闭（Esc）">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" aria-hidden="true"><path d="M3.6 3.6l8.8 8.8M12.4 3.6l-8.8 8.8"/></svg>
         </button>
@@ -235,43 +235,57 @@
 
         <div class="as-content" id="appearanceContent" hidden>
 
-          <section class="as-section" aria-labelledby="asStyleTitle">
+          <!-- 01 · 任务栏电量样式：只在任务栏小组件可见时出现，始终排第一。 -->
+          <section class="as-section as-widget-section" id="widgetStyleSection" aria-labelledby="widgetStyleLabel">
             <div class="as-section-head">
-              <h3 id="asStyleTitle"><span class="as-step" aria-hidden="true">01</span>图标样式</h3>
-              <span class="as-hint" id="asStyleHint">点选即可换装，预览随配色实时更新</span>
+              <h3 id="widgetStyleHeading"><span class="as-step" aria-hidden="true">01</span><span id="widgetStyleLabel">任务栏电量样式</span></h3>
+              <span class="as-hint" id="widgetStyleHint">先选样式，下方只显示会作用于它的选项</span>
+            </div>
+            <div class="widget-grid" id="widgetStyleGroup" role="radiogroup" aria-labelledby="widgetStyleLabel"></div>
+            <div class="scope-note" id="widgetScopeNote" data-scope="accent" role="note" aria-live="polite">
+              <span class="scope-icon" id="widgetScopeIcon" aria-hidden="true"></span>
+              <span class="scope-copy"><strong class="scope-title" id="widgetScopeTitle"></strong><span class="scope-text" id="widgetScopeText"></span></span>
+            </div>
+          </section>
+
+          <!-- 以下三段按当前可见目标的能力显示 / 隐藏，并由 JS 重排编号。 -->
+          <section class="as-section" id="styleSection" aria-labelledby="asStyleTitle">
+            <div class="as-section-head">
+              <h3 id="asStyleTitle"><span class="as-step" aria-hidden="true">02</span><span id="asStyleTitleText">电量图标样式</span></h3>
+              <span class="as-hint" id="asStyleHint">所选造型会直接显示在任务栏小组件上</span>
             </div>
             <div class="style-grid" id="styleGrid" role="radiogroup" aria-labelledby="asStyleTitle"></div>
           </section>
 
-          <section class="as-section" aria-labelledby="asAccentTitle">
+          <section class="as-section" id="accentSection" aria-labelledby="asAccentTitle">
             <div class="as-section-head">
-              <h3 id="asAccentTitle"><span class="as-step" aria-hidden="true">02</span>配色</h3>
-              <span class="as-hint">同一抹色彩，点亮每个形状</span>
+              <h3 id="asAccentTitle"><span class="as-step" aria-hidden="true">03</span><span id="asAccentTitleText">强调色</span></h3>
+              <span class="as-hint" id="asAccentHint">任务栏胶囊会跟随这里选中的强调色</span>
             </div>
             <div class="accent-grid" id="accentGrid" role="radiogroup" aria-labelledby="asAccentTitle"></div>
           </section>
 
-          <section class="as-section" aria-labelledby="asPrefsTitle">
+          <section class="as-section" id="optionsSection" aria-labelledby="asOptionsTitle">
             <div class="as-section-head">
-              <h3 id="asPrefsTitle"><span class="as-step" aria-hidden="true">03</span>显示与质感</h3>
-              <span class="as-hint">更改即写入配置，无需重启</span>
+              <h3 id="asOptionsTitle"><span class="as-step" aria-hidden="true">04</span><span id="asOptionsTitleText">底色与位置</span></h3>
+              <span class="as-hint" id="asOptionsHint">这里的更改会立即生效</span>
             </div>
-            <div class="pref-panel">
+            <div class="pref-panel" id="appearanceOptionsPanel">
 
-              <div class="pref-row">
+              <div class="pref-row" id="surfaceRow">
                 <button class="pref-switch-row" id="toggleHideBg" type="button" role="switch" aria-checked="true" aria-labelledby="hideBgLabel" aria-describedby="hideBgDesc">
                   <span class="pref-icon" aria-hidden="true">
                     <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><rect x="2.8" y="2.8" width="9.4" height="9.4" rx="2.5" stroke-dasharray="2.15 2.3"/><rect x="7.8" y="7.8" width="9.4" height="9.4" rx="2.5" fill="currentColor" fill-opacity=".18"/></svg>
                   </span>
                   <span class="pref-copy">
                     <span class="pref-title" id="hideBgLabel">透明底</span>
-                    <span class="pref-desc" id="hideBgDesc">只绘制形状和数字，把底色留给任务栏</span>
+                    <span class="pref-desc" id="hideBgDesc">只绘制形状和数字，不画深色底板</span>
                   </span>
                   <span class="switch" aria-hidden="true"><span class="switch-thumb"></span></span>
                 </button>
               </div>
 
-              <div class="pref-row">
+              <div class="pref-row" id="locationRow">
                 <span class="pref-icon" aria-hidden="true">
                   <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><rect x="2.4" y="3.3" width="15.2" height="13.4" rx="3"/><path d="M2.8 12.7h14.4"/><path d="M11.4 15.1h3.1" stroke-width="1.8"/></svg>
                 </span>
@@ -280,17 +294,6 @@
                   <span class="pref-desc" id="locationNote" aria-live="polite">两者选其一：小组件会把托盘图标收起来</span>
                 </div>
                 <div class="choice-group location-group" id="locationGroup" role="radiogroup" aria-labelledby="locationLabel"></div>
-              </div>
-
-              <div class="pref-row">
-                <span class="pref-icon" aria-hidden="true">
-                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="10" cy="10" r="6.3" opacity=".28"/><path d="M10 3.7a6.3 6.3 0 0 1 5.95 8.38"/><circle cx="10" cy="10" r="1.35" fill="currentColor" stroke="none" opacity=".9"/></svg>
-                </span>
-                <div class="pref-copy">
-                  <span class="pref-title" id="widgetStyleLabel">任务栏小组件图标</span>
-                  <span class="pref-desc" id="widgetStyleNote">单独指定任务栏小组件使用的图标风格</span>
-                </div>
-                <div class="choice-group widget-group" id="widgetStyleGroup" role="radiogroup" aria-labelledby="widgetStyleLabel"></div>
               </div>
 
             </div>
@@ -302,7 +305,7 @@
       <footer class="as-foot">
         <div class="as-status" id="appearanceStatus" role="status" aria-live="polite" data-tone="idle">
           <span class="as-status-icon" id="appearanceStatusIcon" aria-hidden="true"><span class="idle-dot"></span></span>
-          <span class="as-status-text" id="appearanceStatusText">更改即保存，无需重启</span>
+          <span class="as-status-text" id="appearanceStatusText">更改会立即应用到当前显示位置</span>
         </div>
         <div class="as-actions">
           <button class="as-reset" id="appearanceReset" type="button" title="只重置图标、配色与显示位置，不影响通知和更新设置" disabled>恢复默认</button>

@@ -68,7 +68,7 @@ except ImportError as exc:  # pragma: no cover
 
 APP_NAME = "RazerBatteryTray"
 APP_TITLE = "雷蛇无线鼠标电量"
-APP_VERSION = "2.0.1"
+APP_VERSION = "2.0.2"
 CHANGELOG_NAME = "CHANGELOG.md"          # 更新日志（长期维护用，随发行包一起发）
 CHANGELOG_TXT = "更新日志.txt"            # 中文简版更新日志（只列改动，菜单优先打开它）
 SCRIPT_PATH = os.path.abspath(__file__)
@@ -2703,7 +2703,7 @@ DEFAULT_CONFIG = {
     "update_auto_apply": True,       # 下载完自动替换 exe 并重启（1.7.1 起；关掉=只下载）
     "icon_style": "tile",            # 图标样式：ring/tile/pill/battery/digits/compact
     "icon_accent": "mint",           # 主色：mint/blue/purple/orange/pink
-    "widget_icon_style": "signature",  # 任务栏电量：signature=曜石仪表(默认) / auto=跟随托盘配色 / ring=经典细圆环
+    "widget_icon_style": "signature",  # 任务栏电量：signature=曜石仪表(默认) / auto=跟随电量图标 / ring=经典细圆环
     "seen_version": "",              # 上次看过更新说明的版本，升版本后重弹一次
     "icon_hide_bg": True,            # 透明底：只画图形和数字，直接叠在任务栏上
     "web_panel": True,               # 设备面板用 WebView2 界面（2.0.0 起）；False 回退旧的 Tk 面板

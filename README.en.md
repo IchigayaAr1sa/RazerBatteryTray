@@ -6,7 +6,7 @@ A native-feeling **Windows battery tray and device panel for Razer wireless mice
 
 ![RazerBatteryTray 2.0.0 device panel](<docs/screenshots/面板截图-2.0.0.png>)
 
-![RazerBatteryTray 2.0.1 appearance settings: the WebView2 sheet integrated with the main interface](<docs/screenshots/外观设置-2.0.1.png>)
+![RazerBatteryTray 2.0.2 appearance settings: only controls that affect the currently visible target are shown](<docs/screenshots/外观设置-2.0.2-曜石仪表.png>)
 
 > **A friendly note.** RazerBatteryTray is an amateur, spare-time **hobby project**. There is no company or team behind it, no SLA, no guaranteed support and no promised roadmap dates. It is shared in the hope that it is useful to someone else. Issues and pull requests are welcome, but replies may be slow or may never come; please be patient and kind.
 >
@@ -14,7 +14,7 @@ A native-feeling **Windows battery tray and device panel for Razer wireless mice
 
 ## Project status
 
-- **Current release: 2.0.1** — upgrades the taskbar battery widget to the default “Obsidian Instrument” look (`signature`; `auto` follows the tray accent, classic `ring` retained) and moves appearance settings from a detached Tk window into an in-window WebView2 sheet. The screenshot above shows the 2.0.0 main panel; the 2.0.1 appearance sheet preview appears below.
+- **Current release: 2.0.2 (appearance-linkage hotfix).** On top of the 2.0 WebView2 panel, the default taskbar widget is the “Obsidian Instrument” (`signature`, accent follows the selected accent color). `auto` means “follow battery icon”: the chosen icon style, accent and transparent-background setting are drawn directly on the taskbar. `ring` keeps the classic thin ring. Appearance settings now live in an in-window WebView2 sheet and are **WYSIWYG**: only options that truly affect the currently visible target are shown. The first screenshot above is the 2.0.0 main panel; the second is the 2.0.2 appearance sheet, with new taskbar previews below.
 - **Platform:** Windows 11 (primary); Windows 10 is supported in code, with WebView2 Runtime required for the WebView2 panel. Without WebView2/pywebview the app falls back to the legacy Tk panel.
 - **Data source:** local Razer Synapse 4 logs only. This is a **read-only, Razer-only** project today.
 - **Other brands:** **not supported yet.** Logitech, SteelSeries, Corsair, Microsoft, Keychron, generic HID and other non-Razer devices have no adapter and are not claimed to work. The maintainer does not own hardware from these brands, so no untested adapters are shipped. See [Other brands and contributor tooling](#other-brands-and-contributor-tooling) and the [roadmap](docs/open-source/ROADMAP.md).
@@ -32,14 +32,16 @@ In short: **only Razer Synapse 4 local logs are supported right now**. Testing i
 
 The app does not bypass device security, send HID feature reports or other requests to read battery data, or change DPI, polling rate, macros or firmware. It only reads data that Synapse has already written locally.
 
-The 2.0.1 taskbar battery widget (upper row: 2.0.0; lower row: the new “Obsidian Instrument”; offscreen native-DPI render preview):
+2.0.2 taskbar battery widgets and how settings apply (offscreen native-DPI render preview): the Obsidian Instrument follows mint / blue / purple / orange / pink immediately. In “follow battery icon” mode, all six icon styles, accent colors and background modes are drawn directly on the taskbar. The classic ring keeps its fixed status palette.
 
-![Obsidian Instrument taskbar battery capsule and hover-card preview](docs/screenshots/taskbar-widget-2.0.1-preview.png)
+![2.0.2 appearance linkage preview: five Obsidian Instrument accents, follow-icon modes and hover cards](docs/screenshots/taskbar-widget-2.0.2-preview.png)
+
+![2.0.2 appearance sheet in follow-battery-icon mode](<docs/screenshots/外观设置-2.0.2-跟随图标.png>)
 
 ## Features
 
-- **Tray icon + optional status-bar/taskbar widget** showing live battery level, with low/critical/full notifications and charging state. Version 2.0.1 redesigns the taskbar capsule and hover card: graphite-glass body, a level-tracking battery glyph, crisp large numerals with an accent-colored percent sign, distinct discharging / charging / low / unknown states, and native rendering from 100%–200% DPI. The default `signature` uses the mint-volt accent; `auto` follows the tray accent, and `ring` keeps the classic thin ring.
-- **Unified appearance settings:** clicking “外观” opens a polished settings sheet inside the same WebView2 window. Icon style, accent, transparent background, display location and widget style update with live previews and save immediately. Opening “外观设置” from the tray menu lands on that same interface instead of a visually disconnected Tk window (legacy Tk settings remain only as a fallback without WebView2).
+- **Tray icon + optional status-bar/taskbar widget** showing live battery level, with low/critical/full notifications and charging state. The taskbar capsule and hover card use a graphite-glass body, a level-tracking battery glyph, crisp large numerals with an accent-colored percent sign, distinct discharging / charging / low / unknown states, and native rendering from 100%–200% DPI. The default `signature` (Obsidian Instrument) follows the selected accent color; `auto` (follow battery icon) draws the chosen icon style, accent and transparent-background setting directly on the taskbar; `ring` keeps the classic thin ring with its fixed status palette.
+- **Unified, WYSIWYG appearance settings:** clicking “外观” opens a settings sheet inside the same WebView2 window and labels its target as “taskbar widget” or “tray icon”. With the Obsidian Instrument, only the accent choices that actually tint the capsule are shown. Switch to “follow battery icon” to reveal the six icon styles, accents and transparent-background toggle that are then rendered on the taskbar itself. The classic ring hides controls it does not use. In tray-icon mode the same options directly control the visible tray icon. Every save applies immediately; opening “外观设置” from the tray menu lands on the same interface (legacy Tk settings remain only as a fallback without WebView2).
 - **Device panel (WebView2):** large battery ring, estimated remaining runtime with its estimation source, product artwork, six device specs, DPI preset strip (display only), battery-history chart with hover values, usage and drain statistics.
 - **Battery trend:** 24 hours / 7 days / all history, up to 1,000 locally kept points; adaptive axis, smooth area curve and hover crosshair.
 - **Insights:** today / yesterday / 7-day average / previous-week average, daily drain bars, and a by-charge-cycle view (drain, duration, bars).
@@ -128,13 +130,14 @@ Full instructions, privacy notes and limitations: [`docs/open-source/OTHER_BRAND
 - Read [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md) before a pull request. Use the **Device compatibility report** template for Razer models and the **Other-brand battery support report** template for other brands.
 - Please report vulnerabilities privately as described in [`.github/SECURITY.md`](.github/SECURITY.md). Never post tokens, OSS credentials, signing keys, serial numbers or unredacted personal logs.
 - Community expectations: be constructive, evidence-based and honest about what hardware/firmware you tested. Say what you could not test.
+- **Release pace:** this is a spare-time project. Commits may be frequent, but stable releases are batched — ordinary improvements typically wait weeks rather than hours, and prompt hotfixes are reserved for confirmed usability regressions or serious issues. See [release cadence & update costs](docs/open-source/RELEASE_POLICY.md).
 
 ## License, forks & notices
 
 - Original source code and original documentation: **MIT License**, see [`LICENSE`](LICENSE). The software is provided “as is”, without warranty of any kind; see the license and [`NOTICE.md`](NOTICE.md).
 - **Forks and redistribution are welcome** under the MIT License and with attribution. If you fork or redistribute a modified build, please keep the original copyright and license notice, retain [`NOTICE.md`](NOTICE.md) and the relevant third-party notices, link back to the [original repository](https://github.com/IchigayaAr1sa/RazerBatteryTray), and make clear what you changed. Forks must not imply official endorsement or affiliation with the original project or Razer. Use your **own signing keys and your own update URL/public key**; do not reuse the maintainer's private keys or signed update channel.
 - Not covered by the MIT License: Razer names, logos, product renders/photographs and other third-party product art or marks remain with their owners; dependencies remain under their own licenses. See [`NOTICE.md`](NOTICE.md) and [`docs/open-source/THIRD_PARTY_NOTICES.md`](docs/open-source/THIRD_PARTY_NOTICES.md).
-- Roadmap, including the multi-brand boundary: [`docs/open-source/ROADMAP.md`](docs/open-source/ROADMAP.md). These notices are good-faith engineering statements, not legal advice.
+- Roadmap, including the multi-brand boundary: [`docs/open-source/ROADMAP.md`](docs/open-source/ROADMAP.md). Why small edits do not become immediate stable releases, and how update traffic is kept modest: [release cadence & update costs](docs/open-source/RELEASE_POLICY.md). These notices are good-faith engineering statements, not legal advice.
 
 ---
 

@@ -4,6 +4,10 @@
 思路参考 OmniHID（MIT）：在任务栏最左侧画一个置顶、不抢焦点的小胶囊，
 电量数字按状态着色；鼠标移上去显示详情浮窗，左键打开设备面板。
 
+外观分三档：`signature` 曜石仪表（默认，强调色实时跟随托盘的 icon_accent）、
+`auto` 跟随电量图标（直接复用 rt.make_icon 当前选中的 icon_style / icon_accent /
+icon_hide_bg）、`ring` 经典细圆环（固定状态色板）。
+
 实现要点：
   * 用 Tk 无边框窗口 + `-transparentcolor` 做「异形窗口」，胶囊圆角由
     Pillow 抗锯齿绘制，背景色取任务栏同色，边缘过渡自然；
@@ -38,14 +42,16 @@ CARD_BG = (33, 32, 41)
 TEXT_DIM = (172, 170, 182)
 RING_TRACK = (255, 255, 255, 46)
 # 小组件外观：
-#   signature  曜石仪表（2.0.1 起默认）——石墨玻璃胶囊 + 仪表电池/闪电 + 近白读数
-#   auto       同款曜石仪表，强调色跟随托盘 icon_accent（mint/blue/purple/orange/pink）
-#   ring       1.5 起的细圆环 + 百分比，原样保留为经典样式
-# 兼容：旧配置里除 ring 外的其他值都按 auto 处理。
+#   signature  曜石仪表（默认）——石墨玻璃胶囊 + 仪表电池/闪电 + 近白读数；
+#              充足档与悬停卡片实时跟随托盘当前 icon_accent（mint/blue/purple/orange/pink）
+#   auto       跟随电量图标——沿用 2.0.0 的做法，直接渲染托盘当前选中的 icon_style，
+#              icon_accent 与 icon_hide_bg 原样生效（透明底/曜石不透明底都由 icon_styles 决定）
+#   ring       1.5 起的细圆环 + 百分比，原样保留为经典样式，使用固定状态色板
+# 兼容：旧配置里除 ring/signature 外的其他值（包括 auto）都按 auto 处理。
 WIDGET_ICON_STYLE = "signature"
 WIDGET_STYLES = (
     ("signature", "曜石仪表"),
-    ("auto", "跟随托盘配色"),
+    ("auto", "跟随电量图标"),
     ("ring", "细圆环（经典）"),
 )
 WIDGET_STYLE_KEYS = [key for key, _ in WIDGET_STYLES]
@@ -484,7 +490,7 @@ def _tray_style() -> str:
 
 
 def _tray_accent() -> str:
-    """托盘当前强调色名，给 auto 的曜石仪表用；取不到就当 mint。"""
+    """托盘当前强调色名（mint/blue/purple/orange/pink），给曜石仪表与悬停卡片用；取不到当 mint。"""
     try:
         return str(_host_module().ICON_OPTIONS.get("accent") or "mint").lower()
     except Exception:
@@ -492,7 +498,7 @@ def _tray_accent() -> str:
 
 
 def _peek_tray_accent() -> str:
-    """只读已载入的托盘选项（给悬停卡片用，不在渲染时触发任何模块导入）。"""
+    """只读已载入的托盘选项（render_tooltip 未显式传 accent 时的无导入回退）。"""
     import sys
     for modname in ("__main__", "razer_tray"):
         mod = sys.modules.get(modname)
@@ -505,8 +511,15 @@ def _peek_tray_accent() -> str:
     return "mint"
 
 
+def _tooltip_accent(style=None) -> str:
+    """悬停卡片的强调色：ring 固定 mint；signature / auto 实时取托盘当前 icon_accent。"""
+    if style == "ring":
+        return "mint"
+    return _tray_accent()
+
+
 # ---------------------------------------------------------------------------
-# 曜石仪表（signature / auto）
+# 曜石仪表（signature）；auto 另走托盘图标原路径
 # ---------------------------------------------------------------------------
 
 _SIG_SS = 4          # 形状层超采样倍数；文字层不参与缩放，直接按目标 DPI 由 FreeType 栅格化
@@ -664,27 +677,57 @@ def render_capsule(level, charging, scale, hover=False, show_icon=True, width=No
     """画任务栏上的电量胶囊，返回 (PIL.Image, 宽, 高)。
 
     * `signature`（默认）：曜石仪表——石墨胶囊里一枚随电量注满的电池（充电时换成闪电），
-      大号近白读数配小一号的强调色百分号；充足/偏低/告急分别走薄荷伏特、琥珀、珊瑚红。
-    * `auto`：同一套仪表，但充足档的强调色跟随托盘当前 icon_accent，不再把托盘图标
-      原样贴过来（旧做法在「轻量数字」下只有薄荷色文字和下划线，浅色任务栏还发飘）。
-    * `ring`：1.5 起的细圆环 + 百分比，保留为经典样式；`show_icon=False` 也沿用旧的纯文字回退。
+      大号近白读数配小一号的强调色百分号。充足档（>=50%）取 `_tray_accent()` 当前选中的
+      强调色，所以切换薄荷/浅蓝/藕紫/杏橙/蜜桃会立刻给仪表换色；偏低走琥珀、告急走珊瑚红，
+      充电用冰蓝闪电，未知道用中性灰。
+    * `auto`：跟随电量图标——与 2.0.0 相同，直接调用 `rt.make_icon(...)` 把托盘当前选中的
+      icon_style 图标画进胶囊（图标自带数字），icon_accent / icon_hide_bg 全部由托盘设置决定；
+      透明底与曜石不透明底两种图标都原样复用。任何非 ring/signature 的旧值都别名到此。
+    * `ring`：1.5 起的细圆环 + 百分比，保留为经典样式；固定状态色板，不受 icon_accent 影响。
+      `show_icon=False` 沿用旧的纯文字回退。
 
-    `bg` 是贴图用的底色（默认 KEY）。Tk 的 -transparentcolor 只认"完全等于这个颜色"
-    的像素；曜石仪表把形状层按目标 DPI 超采样后与 bg 合成，文字直接按目标尺寸栅格化，
-    因此深浅任务栏、亚克力透色和 100%–200% 缩放下边缘都保持干净。
+    `bg` 是贴图用的底色（默认 KEY）。Tk 的 -transparentcolor 只认"完全等于这个颜色"的像素。
+    曜石仪表把形状层按目标 DPI 超采样后与 bg 合成，文字直接按目标尺寸栅格化；auto/ring 的
+    抗锯齿也混向 bg，因此深浅任务栏、亚克力透色和 100%–200% 缩放下边缘都保持干净。
 
     返回的图片始终是不透明 RGB，宽高为物理像素，和旧接口一致。
     """
     bg = KEY_RGB if bg is None else bg
     style = icon_style or WIDGET_ICON_STYLE
+    if show_icon and style == "signature":
+        return _render_signature(level, charging, scale, hover, _tray_accent(), width, bg)
     if show_icon and style not in (None, "", "ring"):
-        accent = "mint" if style == "signature" else _tray_accent()
-        return _render_signature(level, charging, scale, hover, accent, width, bg)
+        return _render_tray_capsule(level, charging, scale, hover, width, bg)
     return _render_classic_capsule(level, charging, scale, hover, show_icon, width, style, bg)
 
 
+def _render_tray_capsule(level, charging, scale, hover, width, bg):
+    """`auto`「跟随电量图标」：恢复 2.0.0 的 icon-mode 原路径。
+
+    图标由托盘的 `rt.make_icon` 按当前 ICON_OPTIONS（icon_style / icon_accent /
+    icon_hide_bg）现场绘制，尺寸为 CAPSULE_H 的 0.98 倍，本身已含百分比数字，不再另写文字。
+    透明底图标直接叠在任务栏上；关闭透明底时，icon_styles 的新曜石不透明图标经同一入口
+    自动生效，这里不做任何二次改色或替换。返回尺寸/位置/悬停底板都与 2.0.0 一致。
+    """
+    h = int(round(CAPSULE_H * scale))
+    pad = int(round(PAD * scale))
+    icon_w = int(round(CAPSULE_H * 0.98 * scale))
+    w = width or (pad * 2 + icon_w + int(round(3 * scale)))
+    img = Image.new("RGB", (w, h), bg)
+    draw = ImageDraw.Draw(img, "RGBA")
+    if hover:
+        draw.rounded_rectangle(
+            [0, 0, w - 1, h - 1], radius=h // 2,
+            fill=HOVER_BG, outline=(255, 255, 255, 40), width=1,
+        )
+    icon = _widget_icon(level, charging, scale, "auto", box_size=icon_w)
+    if icon is not None:
+        img.paste(icon, (pad, (h - icon.height) // 2), icon)
+    return img, w, h
+
+
 def _render_classic_capsule(level, charging, scale, hover, show_icon, width, style, bg):
-    """经典细圆环/纯文字回退，坐标与配色保持 1.5 以来的样子。"""
+    """`ring` 经典细圆环 / `show_icon=False` 纯文字回退，坐标与固定状态色板保持 1.5 以来原样。"""
     h = int(round(CAPSULE_H * scale))
     font = _font(int(round(FONT_SIZE * scale)))
     text = "--%" if level is None else "%d%%" % int(level)
@@ -721,7 +764,11 @@ def _render_classic_capsule(level, charging, scale, hover, show_icon, width, sty
 
 
 def _widget_icon(level, charging, scale, style=None, box_size=None):
-    """小组件/托盘的方形图标：ring（及新仪表无方形图标时的兜底）用细圆环，其他复用托盘画法。"""
+    """小组件方形图标：ring（及无独立方形图标时的兜底）用细圆环；auto 等交给托盘 rt.make_icon。
+
+    box_size 是 auto 图标模式的最终物理像素边长；返回值保留图标自身的透明通道，
+    是否带底、什么配色完全由当前 ICON_OPTIONS 决定。绘制失败时沿用旧兜底细圆环。
+    """
     style = WIDGET_ICON_STYLE if style is None else style
     if style in (None, "", "ring", "signature"):
         return _ring_icon(level, charging, scale)
@@ -757,6 +804,9 @@ def render_tooltip(name, level, charging, estimate_text, when_text, scale, bg=No
     版式仍是五件事：设备名、大号电量、状态、预计、数据时间。电量用大号细体衬线数字
     （与 WebView 仪表同一种光学字号）配状态色；状态收进带 LED 的胶囊徽标；预计行用
     较亮的正文色，数据时间降到次级灰。空行自动省略并收高卡片。`bg` 是任务栏采样底色。
+
+    `accent` 指定充足档的状态色名；不传时只读已载入托盘的 icon_accent（不会触发导入）。
+    TaskbarWidget 会显式传入：signature / auto 与当前托盘强调色同步，ring 用固定 mint。
     """
     bg = KEY_RGB if bg is None else bg
     accent = accent or _peek_tray_accent()
@@ -1138,8 +1188,9 @@ class TaskbarWidget(object):
             return
         bg = getattr(self, "_bg_hex", None)
         bg_rgb = tuple(int(bg[i:i + 2], 16) for i in (1, 3, 5)) if bg else KEY_RGB
-        # signature 固定薄荷 volt，悬停卡片用同一主色；auto / ring 仍跟随托盘强调色。
-        tip_accent = "mint" if getattr(self, "icon_style", WIDGET_ICON_STYLE) == "signature" else None
+        # 悬停卡片与胶囊同色：signature / auto 实时取当前托盘 icon_accent；
+        # ring 是固定状态色板的经典样式，卡片也固定用 mint，不受调色影响。
+        tip_accent = _tooltip_accent(getattr(self, "icon_style", WIDGET_ICON_STYLE))
         img, w, h = render_tooltip(self._name, self._level, self._charging,
                                    self._estimate, self._when, self.scale,
                                    bg=bg_rgb, accent=tip_accent)
@@ -1267,7 +1318,7 @@ class TaskbarWidget(object):
 
     # -- 数据 --------------------------------------------------------------
     def set_icon_style(self, style):
-        """切换小组件样式（signature=曜石仪表；auto=同款、配色跟随托盘；ring=经典细圆环）。"""
+        """切换小组件样式（signature=曜石仪表、动态跟随强调色；auto=跟随电量图标；ring=经典细圆环）。"""
         if style != self.icon_style:
             self._log("图标样式 -> %s" % style)
             self.icon_style = style

@@ -44,10 +44,24 @@ _POLL_MS = 1500
 # 允许网页改写的配置项。其它键（通知、更新、自启……）一律不碰。
 APPEARANCE_KEYS = ("icon_style", "icon_accent", "icon_hide_bg",
                    "taskbar_widget", "widget_icon_style")
-# 小组件图标选项的兜底表。运行时优先读 taskbar_widget.WIDGET_STYLES（状态栏那边
-# 新增/改名会自动反映到 get_settings）；前端完全按 widget_styles 渲染，不需要改 JS。
-WIDGET_STYLES = (("signature", "曜石仪表"), ("auto", "跟随托盘配色"), ("ring", "细圆环（经典）"))
+# 小组件样式 / 能力的兜底表。运行时优先读 taskbar_widget.WIDGET_STYLES（状态栏那边
+# 新增的键会自动反映到 get_settings）；2.0.2 起三个内置键的文案与作用范围按发布
+# 契约固定在这里，避免状态栏模块尚未同步旧文案时把“跟随电量图标”写成别的意思。
+WIDGET_STYLES = (("signature", "曜石仪表"), ("auto", "跟随电量图标"), ("ring", "细圆环（经典）"))
 DEFAULT_WIDGET_ICON_STYLE = "signature"
+# 任务栏小组件每种样式实际会读取哪些图标外观键（WYSIWYG 能力表）：
+#   signature 只读取 icon_accent（胶囊强调色），造型固定；
+#   auto      重新按 icon_style + icon_accent + icon_hide_bg 画所选电量图标；
+#   ring      固定状态配色，不读取这三项。
+# 这里不是权限开关，只是告诉设置页哪些选项真的会作用到当前可见的任务栏小组件。
+_WIDGET_EFFECTS_UNKNOWN = {"icon_style": False, "icon_accent": False, "icon_hide_bg": False}
+WIDGET_EFFECTS = {
+    "signature": {"icon_style": False, "icon_accent": True, "icon_hide_bg": False},
+    "auto": {"icon_style": True, "icon_accent": True, "icon_hide_bg": True},
+    "ring": {"icon_style": False, "icon_accent": False, "icon_hide_bg": False},
+}
+# 托盘图标模式（taskbar_widget=False）：可见的托盘图标直接由这三项决定。
+TRAY_EFFECTS = {"icon_style": True, "icon_accent": True, "icon_hide_bg": True}
 _PREVIEW_LEVEL = 72
 _PREVIEW_SIZE = 144          # 页面按 72 CSS 像素显示，2 倍图在 200% 缩放下也清晰
 _ACCENT_LABELS = {"mint": "薄荷", "blue": "浅蓝", "purple": "藕紫",
@@ -105,13 +119,14 @@ def _accent_catalog(mod) -> list:
 
 
 def _widget_style_catalog() -> tuple:
-    """(选项 [(key,label)], 默认 key)。以 taskbar_widget 的注册表为准，失败用本地兜底。"""
+    """(选项 [(key,label)], 默认 key)。键以 taskbar_widget 注册表为准，失败用本地兜底。"""
     rows, default = None, DEFAULT_WIDGET_ICON_STYLE
     try:
         import taskbar_widget
         source = getattr(taskbar_widget, "WIDGET_STYLES", None)
         if source:
-            rows = [(str(k), str(v)) for k, v in source]
+            canonical = dict(WIDGET_STYLES)
+            rows = [(str(k), canonical.get(str(k), str(v))) for k, v in source]
             default = str(getattr(taskbar_widget, "WIDGET_ICON_STYLE", default))
     except Exception:
         rows = None
@@ -121,6 +136,36 @@ def _widget_style_catalog() -> tuple:
     if default not in keys:
         default = keys[0]
     return rows, default
+
+
+def _bool_effects(source, fallback: dict) -> dict:
+    if not isinstance(source, dict):
+        return dict(fallback)
+    out = {}
+    for field in ("icon_style", "icon_accent", "icon_hide_bg"):
+        value = source.get(field)
+        out[field] = value if type(value) is bool else bool(fallback[field])
+    return out
+
+
+def _widget_style_effects(rows: list) -> dict:
+    """{widget_key: {icon_style, icon_accent, icon_hide_bg}}；优先读状态栏导出的能力表。"""
+    exported = None
+    try:
+        import taskbar_widget
+        for name in ("WIDGET_EFFECTS", "WIDGET_STYLE_EFFECTS"):
+            table = getattr(taskbar_widget, name, None)
+            if isinstance(table, dict):
+                exported = table
+                break
+    except Exception:
+        exported = None
+    out = {}
+    for key, _label in rows:
+        fallback = WIDGET_EFFECTS.get(key, _WIDGET_EFFECTS_UNKNOWN)
+        source = exported.get(key) if isinstance(exported, dict) else None
+        out[key] = _bool_effects(source, fallback)
+    return out
 
 
 class _SettingsError(Exception):
@@ -694,6 +739,7 @@ class PanelService:
             "widget_icon_style": {k for k, _ in widgets},
         }
         values = self._values_from_config(cfg, defaults, allowed)
+        widget_effects = _widget_style_effects(widgets)
         return {
             "ok": True,
             "values": values,
@@ -704,6 +750,11 @@ class PanelService:
             "accents": [{"key": key, "label": label, "hex": hex_color}
                         for key, label, hex_color in accents],
             "widget_styles": [{"key": key, "label": label} for key, label in widgets],
+            # 2.0.2 WYSIWYG：每种任务栏样式实际读取哪些图标键。widget_effects 是规范名，
+            # effects 作为同内容别名，旧前端会忽略这些新增字段。
+            "widget_effects": widget_effects,
+            "effects": {key: dict(eff) for key, eff in widget_effects.items()},
+            "tray_effects": dict(TRAY_EFFECTS),
         }
 
     @staticmethod

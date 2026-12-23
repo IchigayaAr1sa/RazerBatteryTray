@@ -129,7 +129,7 @@ class SettingsWindow:
         self._var_widget = tk.StringVar(value=str(self.cfg.get("widget_icon_style", "signature")))
         wrow = tk.Frame(top, bg=BG)
         wrow.pack(anchor="w", pady=(6, 12))
-        for value, label in (("signature", "曜石仪表"), ("auto", "跟随托盘配色"), ("ring", "细圆环（经典）")):
+        for value, label in (("signature", "曜石仪表"), ("auto", "跟随电量图标"), ("ring", "细圆环（经典）")):
             tk.Radiobutton(wrow, text=label, value=value, variable=self._var_widget,
                            command=self._set_widget_style, bg=BG, fg=TEXT,
                            activebackground=BG, activeforeground=TEXT,

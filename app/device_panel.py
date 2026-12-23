@@ -70,7 +70,7 @@ ASSET_DIR = ASSET_DIRS[0]
 # 产品图按产品号缓存：assets/<productId>.png；没有就找 Razer 官方 CDN 抓一张
 CDN_URL = ("https://apps.razer.com/synapse/products/{pid}/ui/{pid}_{layout}"
            "/PluginImages/{pid}_{edition}_0_dashboard3x.avif")
-CDN_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) RazerBatteryTray/2.0.1"
+CDN_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) RazerBatteryTray/2.0.2"
 _MISS_DAYS = 7.0
 
 

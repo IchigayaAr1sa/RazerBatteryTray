@@ -22,7 +22,7 @@
     deferredWhatsNew: null,
     appearance: {
       open: false, loading: false, token: 0, version: 0, pending: 0, chain: Promise.resolve(),
-      values: null, lastGood: null, previews: {}, accents: [], catalogSig: "",
+      values: null, lastGood: null, previews: {}, accents: [], widgetLabels: {}, catalogSig: "",
       returnFocus: null, resetArmed: false, resetTimer: 0, resetSeq: 0
     }
   };
@@ -383,6 +383,98 @@
     { key: "widget", label: "任务栏小组件", icon: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.4" y="3.4" width="15.2" height="13.2" rx="3"/><path d="M2.8 12.5h14.4"/><path d="M4.8 15h4.6" stroke-width="1.9"/></svg>' },
     { key: "tray", label: "托盘图标", icon: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="6.2" opacity=".32"/><circle cx="10" cy="10" r="2.3" fill="currentColor" stroke="none"/></svg>' }
   ];
+  // 任务栏样式的图标只是帮助识别；新增的后端样式没有专属图标时会落到通用仪表图标。
+  const WIDGET_ICONS = {
+    signature: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="7" width="19" height="10" rx="5" opacity=".42"/><rect x="6" y="9.4" width="8.1" height="5.2" rx="2.1" fill="currentColor" fill-opacity=".22"/><path d="M17.15 10.2v3.6"/></svg>',
+    auto: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h8.6M17.4 8H20M4 16h2.6M11.4 16H20"/><circle cx="15" cy="8" r="2.4" fill="currentColor" fill-opacity=".22"/><circle cx="9" cy="16" r="2.4" fill="currentColor" fill-opacity=".22"/></svg>',
+    ring: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7.6" opacity=".28"/><path d="M12 4.4a7.6 7.6 0 0 1 7.15 10.18"/><circle cx="12" cy="12" r="1.65" fill="currentColor" stroke="none" opacity=".9"/></svg>',
+    fallback: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.4c.5 4.9 2.7 7.1 7.6 7.6-4.9.5-7.1 2.7-7.6 7.6-.5-4.9-2.7-7.1-7.6-7.6 4.9-.5 7.1-2.7 7.6-7.6Zm6.5 11.3c.25 2.35 1.3 3.4 3.65 3.65-2.35.25-3.4 1.3-3.65 3.65-.25-2.35-1.3-3.4-3.65-3.65 2.35-.25 3.4-1.3 3.65-3.65Z"/></svg>'
+  };
+  const EFFECT_ALL = { icon_style: true, icon_accent: true, icon_hide_bg: true };
+  const EFFECT_NONE = { icon_style: false, icon_accent: false, icon_hide_bg: false };
+  const BRAND_ACCENT = { hex: "#a6f5bf", rgb: [166, 245, 191] };
+
+  function asEffects(src) {
+    return { icon_style: !!(src && src.icon_style), icon_accent: !!(src && src.icon_accent), icon_hide_bg: !!(src && src.icon_hide_bg) };
+  }
+
+  // 后端 get_settings 的 widget_effects / effects 是唯一能力来源：这里不按样式名硬编码显示规则。
+  function effectsForWidget(data, key) {
+    const map = data && (data.widget_effects || data.effects);
+    if (!map || typeof map !== "object") return asEffects(EFFECT_ALL); // 兼容 2.0.1 后端（没有能力表时保持旧行为）
+    if (!Object.prototype.hasOwnProperty.call(map, key)) return asEffects(EFFECT_NONE); // 未知新样式：不能确认的选项不显示
+    return asEffects(map[key]);
+  }
+
+  function effectsFor(st) {
+    const data = st.lastGood;
+    const v = st.values;
+    if (!data || !v) return asEffects(EFFECT_ALL);
+    if (!v.taskbar_widget) {
+      return data.tray_effects && typeof data.tray_effects === "object" ? asEffects(data.tray_effects) : asEffects(EFFECT_ALL);
+    }
+    return effectsForWidget(data, v.widget_icon_style);
+  }
+
+  function widgetStyleSummary(key, data) {
+    const eff = effectsForWidget(data, key);
+    if (key === "signature") return "固定曜石胶囊，强调色可调";
+    if (key === "auto") return "直接应用图标、配色与透明底";
+    if (key === "ring") return "经典圆环，固定状态配色";
+    if (eff.icon_style && eff.icon_accent && eff.icon_hide_bg) return "直接应用所选图标外观";
+    if (eff.icon_accent && !eff.icon_style && !eff.icon_hide_bg) return "固定造型，仅强调色可调";
+    if (!eff.icon_style && !eff.icon_accent && !eff.icon_hide_bg) return "固定造型与配色";
+    const parts = [];
+    if (eff.icon_style) parts.push("图标样式");
+    if (eff.icon_accent) parts.push("强调色");
+    if (eff.icon_hide_bg) parts.push("透明底");
+    return "可调 " + parts.join("、");
+  }
+
+  function scopeCopy(key, label, eff) {
+    const s = eff.icon_style, a = eff.icon_accent, b = eff.icon_hide_bg;
+    if (key === "signature") {
+      return { scope: "accent", title: label + " · 强调色可调",
+        text: "任务栏胶囊会跟随下方选择的强调色；图标样式与透明底不作用于它，所以不会显示。" };
+    }
+    if (key === "auto") {
+      return { scope: "accent", title: label + " · 所见即所得",
+        text: "下方选择的图标样式、强调色与透明底会直接呈现在任务栏小组件上；托盘图标仍收起。" };
+    }
+    if (key === "ring") {
+      return { scope: "fixed", title: label + " · 固定状态配色",
+        text: "经典圆环使用固定的状态配色，不受图标样式、强调色与透明底影响；想换外观可切换上方样式。" };
+    }
+    if (!s && !a && !b) {
+      return { scope: "fixed", title: label + " · 固定外观",
+        text: "此样式使用固定的造型与配色，不读取图标样式、强调色或透明底；下方只保留仍会生效的显示位置。" };
+    }
+    if (a && !s && !b) {
+      return { scope: "accent", title: label + " · 强调色可调",
+        text: "任务栏上的强调色会跟随下方选择；图标样式与透明底不作用于它，所以不会显示。" };
+    }
+    if (s && a && b) {
+      return { scope: "accent", title: label + " · 所见即所得",
+        text: "下方选择的图标样式、强调色与透明底会直接呈现在任务栏小组件上。" };
+    }
+    const parts = [];
+    if (s) parts.push("图标样式");
+    if (a) parts.push("强调色");
+    if (b) parts.push("透明底");
+    return { scope: parts.length ? "accent" : "fixed", title: label + " · 按需显示",
+      text: "此样式只读取" + parts.join("、") + "，下方只显示会真正作用于它的选项。" };
+  }
+
+  function activeTargetName() {
+    const v = ui.appearance.values;
+    if (v && v.taskbar_widget === false) return "托盘图标";
+    if (v && v.taskbar_widget === true) return "任务栏小组件";
+    return "当前显示位置";
+  }
+  function idleStatusText() { return "更改会立即应用到" + activeTargetName(); }
+  function savingStatusText() { return "正在应用到" + activeTargetName() + "…"; }
+  function savedStatusText(isReset) { return (isReset ? "已恢复默认" : "已保存") + " · 立即生效 · " + activeTargetName(); }
+  function setIdleStatus() { setAsStatus("idle", idleStatusText()); }
 
   function validSettingsPayload(res) {
     return !!(res && res.ok === true && res.values && typeof res.values === "object" &&
@@ -441,7 +533,7 @@
     const btn = $("appearanceReset");
     btn.classList.remove("is-armed");
     btn.textContent = "恢复默认";
-    if (resetIdle && st.open) setAsStatus("idle", "更改即保存，无需重启");
+    if (resetIdle && st.open) setIdleStatus();
   }
 
   function ensureCatalog(data) {
@@ -449,7 +541,10 @@
     const sig = JSON.stringify([
       (data.styles || []).map(function (s) { return [String(s.key), String(s.label)]; }),
       (data.accents || []).map(function (a) { return [String(a.key), String(a.label), String(a.hex)]; }),
-      (data.widget_styles || []).map(function (w) { return [String(w.key), String(w.label)]; })
+      (data.widget_styles || []).map(function (w) {
+        return [String(w.key), String(w.label), effectsForWidget(data, String(w.key))];
+      }),
+      data.widget_effects || null, data.effects || null, data.tray_effects || null
     ]);
     if (sig === st.catalogSig) return;
     st.catalogSig = sig;
@@ -477,9 +572,62 @@
       return '<button class="choice-option" type="button" role="radio" aria-checked="false" tabindex="-1" data-location="' + o.key + '">' + o.icon + '<span>' + esc(o.label) + '</span></button>';
     }).join("");
 
+    st.widgetLabels = {};
     $("widgetStyleGroup").innerHTML = (data.widget_styles || []).map(function (w) {
-      return '<button class="choice-option" type="button" role="radio" aria-checked="false" tabindex="-1" data-widget-style="' + esc(w.key) + '">' + esc(w.label) + '</button>';
+      const key = String(w.key);
+      const label = String(w.label == null ? key : w.label);
+      st.widgetLabels[key] = label;
+      return '<button class="widget-option" type="button" role="radio" aria-checked="false" tabindex="-1" data-widget-style="' + esc(key) + '">' +
+        '<span class="ws-icon" aria-hidden="true">' + (WIDGET_ICONS[key] || WIDGET_ICONS.fallback) + '</span>' +
+        '<span class="ws-copy"><span class="ws-name">' + esc(label) + '</span><span class="ws-desc">' + esc(widgetStyleSummary(key, data)) + '</span></span>' +
+        '<span class="ws-check" aria-hidden="true">' + AS_CHECK + '</span></button>';
     }).join("");
+  }
+
+  // 根据当前可见目标与后端能力表，只显示真正会生效的控件并重排章节编号 / 文案。
+  function paintContext(st, v, eff, isWidget, showSurface) {
+    const key = v.widget_icon_style;
+    const widgetLabel = st.widgetLabels[key] || key;
+    const scope = scopeCopy(key, widgetLabel, eff);
+
+    $("appearanceSheet").dataset.target = isWidget ? "widget" : "tray";
+    $("appearanceSheet").dataset.scope = isWidget ? scope.scope : "full";
+    $("appearanceTargetText").textContent = isWidget ? "任务栏小组件" : "托盘图标";
+    $("appearanceDesc").textContent = isWidget
+      ? "当前调整的是任务栏电量小组件；下方只显示会真正作用于它的选项。"
+      : "当前调整的是通知区域的托盘图标；下方图标样式、强调色与透明底都会直接作用于它。";
+
+    $("widgetStyleSection").hidden = !isWidget;
+    $("styleSection").hidden = !eff.icon_style;
+    $("accentSection").hidden = !eff.icon_accent;
+    $("surfaceRow").hidden = !showSurface;
+    $("appearanceOptionsPanel").classList.toggle("is-location-only", !showSurface);
+
+    let step = 0;
+    $$(".as-step", $("appearanceContent")).forEach(function (badge) {
+      const sec = badge.closest(".as-section");
+      if (sec && !sec.hidden) { step += 1; badge.textContent = (step < 10 ? "0" : "") + step; }
+    });
+    $("appearanceSheet").dataset.density = step >= 4 ? "dense" : "regular";
+
+    $("widgetScopeTitle").textContent = scope.title;
+    $("widgetScopeText").textContent = scope.text;
+    $("widgetScopeNote").dataset.scope = scope.scope;
+    $("widgetScopeIcon").innerHTML = WIDGET_ICONS[key] || WIDGET_ICONS.fallback;
+
+    $("asStyleTitleText").textContent = isWidget ? "电量图标样式" : "托盘图标样式";
+    $("asStyleHint").textContent = isWidget
+      ? "所选造型会直接显示在任务栏小组件上"
+      : "所选造型会直接替换通知区域的托盘图标";
+    $("asAccentHint").textContent = isWidget
+      ? (key === "signature" ? "任务栏胶囊的强调色跟随这里的选择"
+        : key === "auto" ? "图标与胶囊会一起换上所选强调色"
+          : "所选强调色会应用到当前任务栏样式")
+      : "直接改变托盘图标的主色";
+    $("asOptionsTitleText").textContent = showSurface ? "底色与位置" : "显示位置";
+    $("asOptionsHint").textContent = showSurface ? "这里的更改会立即生效" : "切换显示位置后，选项会随可见目标变化";
+
+    if ($("appearanceStatus").dataset.tone === "idle") setIdleStatus();
   }
 
   function paintSettings() {
@@ -487,11 +635,15 @@
     const v = st.values;
     if (!v) return;
     const sheet = $("appearanceSheet");
-    const chosen = st.accents.find(function (a) { return a.key === v.icon_accent; });
-    if (chosen) {
-      sheet.style.setProperty("--accent", chosen.hex);
-      sheet.style.setProperty("--accent-rgb", chosen.rgb.join(", "));
-    }
+    const eff = effectsFor(st);
+    const isWidget = !!v.taskbar_widget;
+    const showSurface = !!eff.icon_hide_bg;
+    // 只有强调色真的会作用到当前可见目标时才用所选颜色给整张卡片染色；
+    // 例如经典圆环不读取 icon_accent，界面就回到品牌薄荷色，不制造“已生效”的错觉。
+    const chosen = eff.icon_accent ? st.accents.find(function (a) { return a.key === v.icon_accent; }) : null;
+    const themeAccent = chosen || BRAND_ACCENT;
+    sheet.style.setProperty("--accent", themeAccent.hex);
+    sheet.style.setProperty("--accent-rgb", themeAccent.rgb.join(", "));
 
     $$(".style-tile", $("styleGrid")).forEach(function (btn) {
       const key = btn.dataset.style;
@@ -529,13 +681,14 @@
       ? "两者选其一：小组件会把托盘图标收起来"
       : "两者选其一：关闭小组件，仅显示托盘图标";
 
-    $$(".choice-option", $("widgetStyleGroup")).forEach(function (btn) {
+    $$(".widget-option", $("widgetStyleGroup")).forEach(function (btn) {
       const on = v.widget_icon_style === btn.dataset.widgetStyle;
       btn.setAttribute("aria-checked", on ? "true" : "false");
       btn.tabIndex = on ? 0 : -1;
     });
 
     $("appearanceReset").disabled = !(st.lastGood && st.values);
+    paintContext(st, v, eff, isWidget, showSurface);
   }
 
   async function loadAppearance() {
@@ -561,7 +714,7 @@
       ensureCatalog(res);
       paintSettings();
       setAppearanceView("content");
-      setAsStatus("idle", "更改即保存，无需重启");
+      setIdleStatus();
     } catch (err) {
       if (!st.open || token !== st.token) return;
       st.loading = false;
@@ -592,11 +745,11 @@
       ensureCatalog(st.lastGood);
       paintSettings();
       setAppearanceView("content");
-      setAsStatus("idle", "更改即保存，无需重启");
+      setIdleStatus();
     } else {
       setAppearanceView("loading");
       $("appearanceReset").disabled = true;
-      setAsStatus("idle", "更改即保存，无需重启");
+      setIdleStatus();
     }
     const sheet = $("appearanceSheet");
     try { sheet.focus({ preventScroll: true }); } catch (_) { try { sheet.focus(); } catch (__) { /* ignore */ } }
@@ -638,7 +791,7 @@
     paintSettings();
     const version = ++st.version;
     st.pending += 1;
-    setAsStatus("saving", "正在应用…");
+    setAsStatus("saving", savingStatusText());
     st.chain = st.chain.then(async function () {
       try {
         const a = api();
@@ -651,7 +804,7 @@
           st.values = Object.assign({}, res.values);
           ensureCatalog(res);
           paintSettings();
-          setAsStatus("saved", "已保存 · 立即生效");
+          setAsStatus("saved", savedStatusText(false));
         }
       } catch (err) {
         if (version === st.version) {
@@ -702,7 +855,7 @@
           st.values = Object.assign({}, res.values);
           ensureCatalog(res);
           paintSettings();
-          setAsStatus("saved", "已恢复默认 · 立即生效");
+          setAsStatus("saved", savedStatusText(true));
         }
       } catch (err) {
         if (version === st.version) {
