@@ -48,6 +48,10 @@
   * 新增 `docs/open-source/OTHER_BRAND_EVIDENCE.md` 使用与隐私指南、`.github/ISSUE_TEMPLATE/other_brand_battery_report.yml` 表单；README/NOTICE/ROADMAP/设备模板同步声明：**目前仍只支持 Razer Synapse 4 本地日志，其他品牌未支持，维护者无其硬件；提交证据不等于支持承诺，无 ETA。**
 * **测试/预览工件。** `dev/diagnostics/render_widget_preview.py` 可无窗口重绘任务栏预览；`docs/screenshots/taskbar-widget-2.0.1-*.png`、`外观设置-2.0.1.png`、`外观设置-已保存-2.0.1.png` 为真实 Pillow / 无头 Edge 渲染产物。界面本地化（软件界面英文/多语言）仍留待后续，不在 2.0.1 范围。
 
+### 修复
+
+* **托盘双击打不开设备面板。** 旧 `open_device_panel` 直接 `FindWindowW(None,"设备面板")` 查已有窗口；Windows 任务栏/Alt-Tab 的 `Windows.Internal.Shell.TabProxyWindow` 有时也以「设备面板」为标题，原进程关闭后仍被误认成面板，导致后续点击只对这个系统代理窗口调用 ShowWindow（无效）并提前 return，日志只有「打开设备面板…」、没有新子进程。新增 `_find_panel_window()`：`EnumWindows` 后只接受标题匹配且窗口所属进程 exe 路径与本进程相同的顶层窗口，不再误认 shell/其他进程窗口；已有真实面板仍会恢复并前置。实机验证：`FindWindowW` 返回 shell 的 pid 属主，新函数返回 None，不再拦截启动。
+
 ### 验证摘要
 
 * 外观后端在 `RAZER_TRAY_DATA` 临时目录隔离验证：六种 RGBA 预览、五键持久化/配色刷新、20 类非法写入拒绝且配置字节不变、保存失败/静默失败回滚、并发写、恢复默认不碰通知/更新/未知键、`open_appearance` 一次性；真实用户配置未改动。

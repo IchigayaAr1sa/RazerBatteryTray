@@ -3665,6 +3665,62 @@ def open_settings_window() -> None:
         log("打开外观设置失败: %r" % (exc,))
 
 
+def _find_panel_window(title: str = "设备面板"):
+    """找本程序已经打开的面板窗口；找不到返回 None。
+
+    不能直接 FindWindowW(None, title)：Windows 任务栏/Alt-Tab 的
+    Windows.Internal.Shell.TabProxyWindow 也会叫「设备面板」，旧逻辑会误以为
+    面板已经开着，反复去恢复/前置那个系统外壳窗口，结果新面板永远不启动
+    （实机 2026-12-23 复现：FindWindowW 返回 pid 属于 shell 的 TabProxyWindow）。
+    这里枚举顶层窗口，只接受标题相同且拥有者 exe 路径与本进程相同的窗口。
+    """
+    if os.name != "nt":
+        return None
+    try:
+        from ctypes import wintypes
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
+        kernel32.QueryFullProcessImageNameW.argtypes = [
+            wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        target = os.path.normcase(os.path.abspath(sys.executable))
+        found = []
+
+        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        def _callback(hwnd, _lparam):
+            text = ctypes.create_unicode_buffer(len(title) + 2)
+            user32.GetWindowTextW(hwnd, text, len(text))
+            if text.value != title:
+                return True
+            pid = wintypes.DWORD(0)
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            if not pid.value:
+                return True
+            # PROCESS_QUERY_LIMITED_INFORMATION：普通权限就能读取自身/同用户子进程路径。
+            handle = kernel32.OpenProcess(0x1000, False, pid.value)
+            if not handle:
+                return True
+            try:
+                buf = ctypes.create_unicode_buffer(32768)
+                size = wintypes.DWORD(len(buf))
+                if kernel32.QueryFullProcessImageNameW(handle, 0, buf, ctypes.byref(size)):
+                    if os.path.normcase(os.path.abspath(buf.value)) == target:
+                        found.append(hwnd)
+                        return False
+            finally:
+                kernel32.CloseHandle(handle)
+            return True
+
+        user32.EnumWindows(_callback, 0)
+        return found[0] if found else None
+    except Exception as exc:      # pragma: no cover - 查询失败时宁可新开面板
+        log("查找已有面板窗口失败: %r" % (exc,))
+        return None
+
+
 def open_device_panel(watcher: "BatteryWatcher") -> None:
     """双击/单击托盘图标 → 雷云风格的设备面板。
 
@@ -3674,11 +3730,11 @@ def open_device_panel(watcher: "BatteryWatcher") -> None:
     """
     log("打开设备面板…")
     try:
-        # 已经开着就把它提到前面，别每次点都再开一个进程（用户会看到两个一样的窗口）
+        # 已经开着就把它提到前面，别每次点都再开一个进程（用户会看到两个一样的窗口）。
+        # 只认本程序 exe 拥有的窗口，不能把 Windows 的同名 TabProxyWindow 当面板。
         if os.name == "nt":
             try:
-                import ctypes
-                hwnd = ctypes.windll.user32.FindWindowW(None, "设备面板")
+                hwnd = _find_panel_window("设备面板")
                 if hwnd:
                     ctypes.windll.user32.ShowWindow(hwnd, 9)       # SW_RESTORE
                     ctypes.windll.user32.SetForegroundWindow(hwnd)
