@@ -115,7 +115,7 @@
             </div>
           </div>
           <div class="chart-wrap" id="chartWrap">
-            <svg id="chartSvg" viewBox="0 0 544 170" role="img" aria-label="电量历史折线图" data-i18n-aria-label="chart.aria">
+            <svg id="chartSvg" viewBox="0 0 544 170" role="img" aria-label="电量历史折线图" data-i18n-aria-label="chart.aria" title="滚轮缩放 · 放大后拖动平移 · 双击重置" data-i18n-title="chart.zoomTitle">
               <defs>
                 <linearGradient id="lineGrad" x1="0%" y1="0%" x2="100%" y2="0%">
                   <stop offset="0%" style="stop-color:var(--chart-a)"/>
@@ -138,6 +138,7 @@
               <circle id="endDot" cx="0" cy="0" r="3.7"/>
             </svg>
             <div class="chart-empty" id="chartEmpty"></div>
+            <button type="button" class="chart-reset" id="chartReset" hidden data-i18n="chart.reset" title="回到所选时间范围的全览" data-i18n-title="chart.resetTitle">重置视野</button>
             <div class="chart-tip" id="chartTip" aria-hidden="true"></div>
           </div>
         </section>

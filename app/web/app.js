@@ -265,11 +265,39 @@
   /* ───────── Battery trend chart ───────── */
   const VIEW = { w: 544, h: 170, x0: 38, x1: 532, yTop: 10, yBase: 143 };
   const RANGES = {
-    "24h": { hours: 24, floor: 57.5, ceil: 80.5, ticks: [60, 65, 70, 75, 80] },
-    "7d":  { hours: 168, floor: 10, ceil: 105, ticks: [20, 40, 60, 80, 100] },
-    "all": { hours: null, floor: 0, ceil: 105, ticks: [0, 25, 50, 75, 100] }
+    "24h": { hours: 24 },
+    "7d": { hours: 168 },
+    "all": { hours: null }
   };
-  const chart = { rows: [], meta: null };
+  const MIN_ZOOM_MS = 120000;
+  const chart = { rows: [], meta: null, zoom: null, pan: null, base: [], full0: 0, full1: 0 };
+
+  function niceAxis(minV, maxV) {
+    const clampPct = function (v) { return Math.max(0, Math.min(100, v)); };
+    const mn = clampPct(Math.floor(minV)), mx = clampPct(Math.ceil(maxV));
+    const span = Math.max(0, mx - mn);
+    const pad = Math.max(1, Math.ceil(span * 0.12));
+    let lo = clampPct(mn - pad), hi = clampPct(mx + pad);
+    let step = 50;
+    for (const cand of [1, 2, 5, 10, 20, 25, 50]) {
+      const a = Math.max(0, Math.floor(lo / cand) * cand);
+      const b = Math.min(100, Math.ceil(hi / cand) * cand);
+      step = cand;
+      if ((b - a) / cand + 1 <= 6) { lo = a; hi = b; break; }
+    }
+    if (hi <= lo) hi = Math.min(100, lo + step);
+    if (hi <= lo) lo = Math.max(0, hi - step);
+    const ticks = [];
+    for (let v = lo; v <= hi + 1e-9; v += step) ticks.push(Math.round(v));
+    return { lo: lo, hi: hi, ticks: ticks };
+  }
+
+  function fmtAxisTime(ms, span) {
+    const d = new Date(ms);
+    if (span >= 86400000 * 2) return pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+    if (span >= 21600000) return pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()) + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+    return pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+  }
 
   function smoothPath(pts) {
     const n = pts.length;
@@ -311,57 +339,120 @@
     $("hoverDot").style.opacity = "0";
   }
 
+  function resetChartZoom() {
+    chart.zoom = null;
+    chart.pan = null;
+    const wrap = $("chartWrap");
+    if (wrap) wrap.classList.remove("is-panning");
+  }
+
+  function chartPointer(ev) {
+    const svg = $("chartSvg");
+    const rect = svg.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    const sx = rect.width / VIEW.w, sy = rect.height / VIEW.h;
+    return { x: (ev.clientX - rect.left) / sx, y: (ev.clientY - rect.top) / sy, sx: sx, sy: sy, rect: rect };
+  }
+
+  function snapChartView(n0, n1) {
+    const pts = chart.base || [];
+    if (!pts.length) return [n0, n1];
+    const t0 = pts[0][0], t1 = pts[pts.length - 1][0];
+    n0 = Math.max(n0, t0); n1 = Math.min(n1, t1);
+    if (n1 <= n0) return [t0, t1];
+    const inside = [];
+    for (const p of pts) { if (p[0] >= n0 && p[0] <= n1) inside.push(p[0]); }
+    if (inside.length >= 2) return [inside[0], inside[inside.length - 1]];
+    if (inside.length === 1) {
+      const t = inside[0], half = 900000;
+      return [Math.max(t0, t - half), Math.min(t1, t + half)];
+    }
+    return [n0, n1];
+  }
+
   function renderChart(key) {
     key = RANGES[key] ? key : "24h";
+    if (ui.range !== key) { chart.zoom = null; chart.pan = null; }
     ui.range = key;
     const cfg = RANGES[key];
     const all = ui.history || [];
     const wrap = $("chartWrap");
     const meta = $("chartMeta");
+    const svg = $("chartSvg");
+    const resetBtn = $("chartReset");
     $$("[data-range]").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.range === key ? "true" : "false"); });
     hideTip();
-
     if (!all.length) {
+      chart.rows = []; chart.meta = null; chart.base = []; chart.zoom = null;
       $("gridLayer").innerHTML = "";
-      chart.rows = [];
-      chart.meta = null;
-      wrap.classList.add("is-empty");
+      wrap.classList.add("is-empty"); wrap.classList.remove("is-zoomed");
+      resetBtn.hidden = true;
       $("chartEmpty").textContent = t("chart.empty.waiting");
       meta.textContent = t("chart.points", { n: 0 });
-      $("chartSvg").setAttribute("aria-label", t("chart.aria"));
+      svg.setAttribute("aria-label", t("chart.aria"));
       return;
     }
     const endT = all[all.length - 1][0];
-    const raw = cfg.hours == null ? all.slice() : all.filter(function (row) { return row[0] >= endT - cfg.hours * 3600000; });
-    const t0 = raw.length ? raw[0][0] : endT, t1 = endT;
+    const base = cfg.hours == null ? all.slice() : all.filter(function (row) { return row[0] >= endT - cfg.hours * 3600000; });
+    chart.base = base;
+    if (!base.length) {
+      chart.rows = []; chart.meta = null; chart.zoom = null;
+      $("gridLayer").innerHTML = "";
+      ["areaPath", "lineGlow", "lineMain"].forEach(function (id) { $(id).setAttribute("d", ""); });
+      ["endHalo", "endDot"].forEach(function (id) { $(id).style.opacity = "0"; });
+      wrap.classList.add("is-empty"); wrap.classList.remove("is-zoomed");
+      resetBtn.hidden = true;
+      $("chartEmpty").textContent = t("chart.empty.range");
+      meta.textContent = t("chart.points", { n: 0 });
+      svg.setAttribute("aria-label", t("chart.aria") + tr("：", ": ") + $("chartEmpty").textContent);
+      return;
+    }
+    const full0 = base[0][0], full1 = base[base.length - 1][0];
+    chart.full0 = full0; chart.full1 = full1;
+    const fullSpan = full1 - full0;
+    if (chart.zoom) {
+      const z0 = Math.max(chart.zoom[0], full0), z1 = Math.min(chart.zoom[1], full1);
+      if (fullSpan <= 0 || z1 <= z0 || (z1 - z0) >= fullSpan * 0.98) { chart.zoom = null; chart.pan = null; }
+      else { chart.zoom = [z0, z1]; }
+    }
+    const zoom = chart.zoom;
+    const raw = zoom ? base.filter(function (row) { return row[0] >= zoom[0] && row[0] <= zoom[1]; }) : base.slice();
+    if (!raw.length || (raw.length < 2 && !zoom)) {
+      $("gridLayer").innerHTML = "";
+      ["areaPath", "lineGlow", "lineMain"].forEach(function (id) { $(id).setAttribute("d", ""); });
+      ["endHalo", "endDot"].forEach(function (id) { $(id).style.opacity = "0"; });
+      chart.rows = []; chart.meta = null;
+      wrap.classList.add("is-empty"); wrap.classList.remove("is-zoomed");
+      resetBtn.hidden = true;
+      $("chartEmpty").textContent = all.length < 2 ? t("chart.empty.record") : t("chart.empty.range");
+      meta.textContent = t("chart.points", { n: raw.length });
+      svg.setAttribute("aria-label", t("chart.aria") + tr("：", ": ") + $("chartEmpty").textContent);
+      return;
+    }
+    wrap.classList.remove("is-empty");
+    const t0 = zoom ? zoom[0] : full0, t1 = zoom ? zoom[1] : full1;
     const xs = (t) => VIEW.x0 + (t - t0) / Math.max(1, t1 - t0) * (VIEW.x1 - VIEW.x0);
-    const ys = (v) => VIEW.yBase - (v - cfg.floor) / (cfg.ceil - cfg.floor) * (VIEW.yBase - VIEW.yTop);
-
+    const vals = raw.map(function (row) { return row[1]; });
+    const mx = Math.max.apply(null, vals), mn = Math.min.apply(null, vals);
+    // 2.0.3 起按当前可见点自动定纵轴（旧版固定下限57.5会把今天40%的曲线裁到卡片外）。
+    // 缩放/平移后也只按窗口内实际点自适应，放大观察时纵轴更精细。
+    const axis = niceAxis(mn, mx);
+    const ys = (v) => VIEW.yBase - (v - axis.lo) / Math.max(1, axis.hi - axis.lo) * (VIEW.yBase - VIEW.yTop);
     let grid = "";
-    cfg.ticks.forEach(function (tick, i) {
+    axis.ticks.forEach(function (tick, i) {
       const y = ys(tick);
       grid += '<line class="grid-line' + (i === 0 ? " base" : "") + '" x1="' + VIEW.x0 + '" x2="' + VIEW.x1 + '" y1="' + y.toFixed(2) + '" y2="' + y.toFixed(2) + '"/>';
       grid += '<text class="axis-label-y" x="' + (VIEW.x0 - 10) + '" y="' + y.toFixed(2) + '" dy="0.34em">' + tick + "</text>";
     });
-
-    if (raw.length < 2) {
-      $("gridLayer").innerHTML = grid;
-      ["areaPath", "lineGlow", "lineMain"].forEach(function (id) { $(id).setAttribute("d", ""); });
-      chart.rows = [];
-      chart.meta = null;
-      wrap.classList.add("is-empty");
-      $("chartEmpty").textContent = all.length < 2 ? t("chart.empty.record") : t("chart.empty.range");
-      meta.textContent = t("chart.points", { n: raw.length });
-      $("chartSvg").setAttribute("aria-label", t("chart.aria") + tr("：", ": ") + $("chartEmpty").textContent);
-      return;
-    }
-
-    wrap.classList.remove("is-empty");
     const pts = raw.map(function (row) { return { x: xs(row[0]), y: ys(row[1]), t: row[0], v: row[1] }; });
-    const line = smoothPath(pts);
-    const area = line + " L" + VIEW.x1 + " " + VIEW.yBase + " L" + VIEW.x0 + " " + VIEW.yBase + " Z";
-    grid += '<text class="axis-label-x" x="' + VIEW.x0 + '" y="' + (VIEW.h - 6) + '">' + fmtClock(t0) + "</text>";
-    grid += '<text class="axis-label-x" x="' + VIEW.x1 + '" y="' + (VIEW.h - 6) + '" text-anchor="end">' + fmtClock(t1) + "</text>";
+    let line = "", area = "";
+    if (pts.length >= 2) {
+      line = smoothPath(pts);
+      area = line + " L" + pts[pts.length - 1].x.toFixed(2) + " " + VIEW.yBase + " L" + pts[0].x.toFixed(2) + " " + VIEW.yBase + " Z";
+    }
+    const span = Math.max(60000, t1 - t0);
+    grid += '<text class="axis-label-x" x="' + VIEW.x0 + '" y="' + (VIEW.h - 6) + '">' + fmtAxisTime(t0, span) + "</text>";
+    grid += '<text class="axis-label-x" x="' + VIEW.x1 + '" y="' + (VIEW.h - 6) + '" text-anchor="end">' + fmtAxisTime(t1, span) + "</text>";
     $("gridLayer").innerHTML = grid;
     $("areaPath").setAttribute("d", area);
     $("lineGlow").setAttribute("d", line);
@@ -369,13 +460,18 @@
     const last = pts[pts.length - 1];
     ["endHalo", "endDot"].forEach(function (id) {
       const c = $(id);
+      c.style.opacity = "";
       c.setAttribute("cx", last.x.toFixed(2));
       c.setAttribute("cy", last.y.toFixed(2));
     });
-    const vals = raw.map(function (row) { return row[1]; });
-    const mx = Math.max.apply(null, vals), mn = Math.min.apply(null, vals);
-    meta.textContent = t("chart.meta", { max: mx, min: mn, n: raw.length });
-    $("chartSvg").setAttribute("aria-label", t("chart.ariaData", { from: fmtClock(t0), to: fmtClock(t1), first: raw[0][1], last: last.v, max: mx, min: mn, n: raw.length }));
+    if (zoom) {
+      meta.textContent = t("chart.zoomMeta", { from: fmtAxisTime(t0, span), to: fmtAxisTime(t1, span), n: raw.length });
+    } else {
+      meta.textContent = t("chart.meta", { max: mx, min: mn, n: raw.length }) + " · " + t("chart.zoomHint");
+    }
+    wrap.classList.toggle("is-zoomed", !!zoom);
+    resetBtn.hidden = !zoom;
+    svg.setAttribute("aria-label", t("chart.ariaData", { from: fmtAxisTime(t0, span), to: fmtAxisTime(t1, span), first: raw[0][1], last: last.v, max: mx, min: mn, n: raw.length }));
     chart.rows = pts;
     chart.meta = { t0: t0, t1: t1 };
   }
@@ -383,12 +479,9 @@
   function onChartMove(ev) {
     const rows = chart.rows;
     if (!rows.length || !chart.meta) return;
-    const svg = $("chartSvg");
-    const rect = svg.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    const sx = rect.width / VIEW.w;
-    const sy = rect.height / VIEW.h;
-    const px = (ev.clientX - rect.left) / sx;
+    const pos = chartPointer(ev);
+    if (!pos) return;
+    const px = pos.x;
     if (px < VIEW.x0 - 8 || px > VIEW.x1 + 8) { hideTip(); return; }
     const targetT = chart.meta.t0 + (px - VIEW.x0) / (VIEW.x1 - VIEW.x0) * (chart.meta.t1 - chart.meta.t0);
     let lo = 0, hi = rows.length - 1;
@@ -408,10 +501,10 @@
     const tip = $("chartTip");
     tip.innerHTML = '<span class="tip-when">' + fmtClock(nearest.t) + '</span><span class="tip-sep"></span><span class="tip-val">' + nearest.v + "%</span>";
     tip.classList.add("is-visible");
-    const cssX = nearest.x * sx;
-    const cssY = nearest.y * sy;
+    const cssX = nearest.x * pos.sx;
+    const cssY = nearest.y * pos.sy;
     const half = tip.offsetWidth / 2;
-    const left = Math.min(Math.max(cssX, half + 2), rect.width - half - 2);
+    const left = Math.min(Math.max(cssX, half + 2), pos.rect.width - half - 2);
     tip.style.left = left + "px";
     if (cssY < 58) {
       tip.style.top = (cssY + 16) + "px";
@@ -420,6 +513,85 @@
       tip.style.top = (cssY - 14) + "px";
       tip.style.transform = "translate(-50%, -100%)";
     }
+  }
+
+  /* 2.0.3：恢复 Tk 面板的滚轮缩放 / 拖动平移 / 双击全览。 */
+  function onChartWheel(ev) {
+    if (!chart.base || chart.base.length < 2) return;
+    const pos = chartPointer(ev);
+    if (!pos || pos.x < VIEW.x0 - 8 || pos.x > VIEW.x1 + 8 || pos.y < VIEW.yTop - 10 || pos.y > VIEW.yBase + 14) return;
+    ev.preventDefault();
+    const full0 = chart.full0, full1 = chart.full1;
+    const fullMs = full1 - full0;
+    if (fullMs <= 0) return;
+    const cur = chart.zoom || [full0, full1];
+    const span = Math.max(60000, cur[1] - cur[0]);
+    const frac = Math.min(1, Math.max(0, (pos.x - VIEW.x0) / (VIEW.x1 - VIEW.x0)));
+    const anchor = cur[0] + frac * span;
+    const stepIn = ev.deltaY < 0;
+    let newSpan = stepIn ? Math.max(MIN_ZOOM_MS, span * 0.75) : Math.min(fullMs, span * 1.33);
+    if (!stepIn && !chart.zoom) return;
+    if (newSpan >= fullMs * 0.98) { resetChartZoom(); renderChart(ui.range); return; }
+    let n0 = anchor - frac * newSpan, n1 = n0 + newSpan;
+    if (n0 < full0) { n0 = full0; n1 = n0 + newSpan; }
+    if (n1 > full1) { n1 = full1; n0 = n1 - newSpan; }
+    const snapped = snapChartView(n0, n1);
+    // 缩小时若窗口两端落在稀疏空档，向内吸附会把窗口缩回去导致滚轮像卡住；
+    // 放大时吸附到真实记录点，缩小时至少保证视野确实变宽，接近全范围再直接回到全览。
+    const chosen = (!stepIn && (snapped[1] - snapped[0]) < newSpan * 0.8) ? [n0, n1] : snapped;
+    if (chosen[1] - chosen[0] >= fullMs * 0.98) { resetChartZoom(); renderChart(ui.range); return; }
+    chart.zoom = chosen;
+    chart.pan = null;
+    renderChart(ui.range);
+  }
+
+  function onChartPointerDown(ev) {
+    if (ev.button !== 0 || !chart.zoom || !chart.meta) return;
+    const pos = chartPointer(ev);
+    if (!pos || pos.x < VIEW.x0 || pos.x > VIEW.x1 || pos.y < VIEW.yTop || pos.y > VIEW.yBase) return;
+    chart.pan = { x: pos.x, t0: chart.zoom[0], t1: chart.zoom[1] };
+    $("chartWrap").classList.add("is-panning");
+    hideTip();
+    try { $("chartSvg").setPointerCapture(ev.pointerId); } catch (_) { /* ignore */ }
+    ev.preventDefault();
+  }
+
+  function onChartPointerMove(ev) {
+    if (!chart.pan) { onChartMove(ev); return; }
+    const pos = chartPointer(ev);
+    if (!pos) return;
+    const pan = chart.pan, span = pan.t1 - pan.t0;
+    if (span <= 0) return;
+    const shift = -(pos.x - pan.x) / (VIEW.x1 - VIEW.x0) * span;
+    let n0 = pan.t0 + shift, n1 = pan.t1 + shift;
+    if (n0 < chart.full0) { n1 += chart.full0 - n0; n0 = chart.full0; }
+    if (n1 > chart.full1) { n0 -= n1 - chart.full1; n1 = chart.full1; }
+    chart.zoom = [n0, n1];
+    chart.pan = { x: pos.x, t0: n0, t1: n1 };
+    renderChart(ui.range);
+  }
+
+  function onChartPointerUp(ev) {
+    if (!chart.pan) return;
+    chart.pan = null;
+    $("chartWrap").classList.remove("is-panning");
+    try { $("chartSvg").releasePointerCapture(ev.pointerId); } catch (_) { /* ignore */ }
+    if (chart.zoom) {
+      const snapped = snapChartView(chart.zoom[0], chart.zoom[1]);
+      const fullMs = chart.full1 - chart.full0;
+      if (fullMs <= 0 || snapped[1] - snapped[0] >= fullMs * 0.98) resetChartZoom(); else chart.zoom = snapped;
+      renderChart(ui.range);
+    }
+    if (ev) onChartMove(ev);
+  }
+
+  function onChartDoubleClick(ev) {
+    if (!chart.zoom) return;
+    const pos = chartPointer(ev);
+    if (!pos || pos.x < VIEW.x0 - 8 || pos.x > VIEW.x1 + 8 || pos.y < VIEW.yTop - 10 || pos.y > VIEW.yBase + 14) return;
+    ev.preventDefault();
+    resetChartZoom();
+    renderChart(ui.range);
   }
 
   /* ───────── “What’s new” sheet ───────── */
@@ -1311,7 +1483,8 @@
       if (ev.button !== 0 || ev.target.closest("button")) return;
       requestWindowDrag(ev);
     });
-    const NO_DRAG = "button, a, input, select, textarea, label, [role='button'], [role='tab'], [contenteditable='true']";
+    // 图表区保留自己的滚轮缩放/拖动平移手势，不启动窗口拖动。
+    const NO_DRAG = "button, a, input, select, textarea, label, .chart-wrap, [role='button'], [role='tab'], [contenteditable='true']";
     const mainContent = document.querySelector(".content");
     if (mainContent) {
       mainContent.addEventListener("mousedown", function (ev) {
@@ -1451,9 +1624,14 @@
     });
 
     const svg = $("chartSvg");
-    svg.addEventListener("pointermove", onChartMove);
-    svg.addEventListener("pointerdown", onChartMove);
-    svg.addEventListener("pointerleave", hideTip);
+    svg.addEventListener("pointermove", onChartPointerMove);
+    svg.addEventListener("pointerdown", onChartPointerDown);
+    svg.addEventListener("pointerup", onChartPointerUp);
+    svg.addEventListener("pointercancel", onChartPointerUp);
+    svg.addEventListener("pointerleave", function () { if (!chart.pan) hideTip(); });
+    svg.addEventListener("wheel", onChartWheel, { passive: false });
+    svg.addEventListener("dblclick", onChartDoubleClick);
+    $("chartReset").addEventListener("click", function () { resetChartZoom(); renderChart(ui.range); });
 
     $("productImg").addEventListener("error", function () { $("deviceStage").classList.add("no-photo"); });
 

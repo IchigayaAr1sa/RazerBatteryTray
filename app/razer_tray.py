@@ -70,7 +70,7 @@ except ImportError as exc:  # pragma: no cover
 
 APP_NAME = "RazerBatteryTray"
 APP_TITLE = "雷蛇无线鼠标电量"
-APP_VERSION = "2.0.3"
+APP_VERSION = "2.0.4"
 CHANGELOG_NAME = "CHANGELOG.md"          # 更新日志（长期维护用，随发行包一起发）
 CHANGELOG_TXT = "更新日志.txt"            # 中文简版更新日志（只列改动，菜单优先打开它）
 SCRIPT_PATH = os.path.abspath(__file__)
