@@ -93,7 +93,7 @@
     appearance: {
       open: false, loading: false, token: 0, version: 0, pending: 0, chain: Promise.resolve(),
       values: null, lastGood: null, previews: {}, accents: [], lowOptions: [], criticalOptions: [], widgetLabels: {}, catalogSig: "",
-      returnFocus: null, resetArmed: false, resetTimer: 0, resetSeq: 0, activePage: "appearance",
+      returnFocus: null, resetArmed: false, resetTimer: 0, resetSeq: 0, statusTimer: 0, activePage: "appearance",
       autostart: false, devices: [], languages: [], about: null, action: null
     }
   };
@@ -630,14 +630,16 @@
     try { const a = api(); if (a) await a.dismiss_whats_new(); } catch (err) { reportError(err); }
   }
 
-  /* ───────── Settings Center (Appearance · General · Language · About) ───────── */
+  /* ───────── Settings dialog (Appearance · General · Language · About) ───────── */
   const AS_CHECK = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2.4 6.2 2.4 2.4 4.8-5.1"/></svg>';
   const STATUS_ICONS = {
-    idle: '<span class="idle-dot"></span>',
+    idle: "",
     saving: '<span class="as-spinner"></span>',
     saved: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6.25" opacity=".4"/><path d="m5.1 8.15 1.95 1.95 3.85-4.1"/></svg>',
+    hint: '<span class="idle-dot"></span>',
     error: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6.25" opacity=".45"/><path d="M8 4.65v4.1"/><circle cx="8" cy="11.25" r=".82" fill="currentColor" stroke="none"/></svg>'
   };
+  const SAVED_STATUS_MS = 2400;
   const LOCATION_OPTIONS = [
     { key: "widget", zh: "任务栏小组件", en: "Taskbar widget", icon: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.4" y="3.4" width="15.2" height="13.2" rx="3"/><path d="M2.8 12.5h14.4"/><path d="M4.8 15h4.6" stroke-width="1.9"/></svg>' },
     { key: "tray", zh: "托盘图标", en: "Tray icon", icon: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="6.2" opacity=".32"/><circle cx="10" cy="10" r="2.3" fill="currentColor" stroke="none"/></svg>' }
@@ -649,7 +651,7 @@
     fallback: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.4c.5 4.9 2.7 7.1 7.6 7.6-4.9.5-7.1 2.7-7.6 7.6-.5-4.9-2.7-7.1-7.6-7.6 4.9-.5 7.1-2.7 7.6-7.6Zm6.5 11.3c.25 2.35 1.3 3.4 3.65 3.65-2.35.25-3.4 1.3-3.65 3.65-.25-2.35-1.3-3.4-3.65-3.65 2.35-.25 3.4-1.3 3.65-3.65Z"/></svg>'
   };
   const WIDGET_LABELS_EN = { signature: "Obsidian Gauge", auto: "Follow Battery Icon", ring: "Classic Ring" };
-  const STYLE_LABELS_EN = { ring: "Ring Gauge", tile: "Soft Square", pill: "Wide Pill", battery: "Classic Battery", digits: "Light Digits", compact: "Multi-battery Mini" };
+  const STYLE_LABELS_EN = { ring: "Ring Gauge", tile: "Rounded Square", pill: "Wide Capsule", battery: "Classic Battery", digits: "Minimal Digits", compact: "Battery Grid" };
   const EFFECT_ALL = { icon_style: true, icon_accent: true, icon_hide_bg: true };
   const EFFECT_NONE = { icon_style: false, icon_accent: false, icon_hide_bg: false };
   const BRAND_ACCENT = { hex: "#44d62c", rgb: [68, 214, 44] };
@@ -686,82 +688,19 @@
     return fallback || key;
   }
   function styleLabel(key, fallback) { return isEn() ? (STYLE_LABELS_EN[key] || fallback || key) : (fallback || key); }
-  function localizedOption(list, item, fallback) { return isEn() ? (item.label_en || item.label || fallback) : (item.label || fallback); }
-  function widgetStyleSummary(key, data) {
-    const eff = effectsForWidget(data, key);
-    if (isEn()) {
-      if (key === "signature") return "Fixed capsule, adjustable accent";
-      if (key === "auto") return "Renders icon, colors and background";
-      if (key === "ring") return "Classic ring, fixed status colors";
-      if (eff.icon_style && eff.icon_accent && eff.icon_hide_bg) return "Applies the selected icon look";
-      if (eff.icon_accent && !eff.icon_style && !eff.icon_hide_bg) return "Fixed shape, accent adjustable";
-      if (!eff.icon_style && !eff.icon_accent && !eff.icon_hide_bg) return "Fixed shape and colors";
-      const p = []; if (eff.icon_style) p.push("icon style"); if (eff.icon_accent) p.push("accent"); if (eff.icon_hide_bg) p.push("background");
-      return "Adjusts " + p.join(" & ");
-    }
-    if (key === "signature") return "固定曜石胶囊，强调色可调";
-    if (key === "auto") return "直接应用图标、配色与透明底";
-    if (key === "ring") return "经典圆环，固定状态配色";
-    if (eff.icon_style && eff.icon_accent && eff.icon_hide_bg) return "直接应用所选图标外观";
-    if (eff.icon_accent && !eff.icon_style && !eff.icon_hide_bg) return "固定造型，仅强调色可调";
-    if (!eff.icon_style && !eff.icon_accent && !eff.icon_hide_bg) return "固定造型与配色";
-    const parts = []; if (eff.icon_style) parts.push("图标样式"); if (eff.icon_accent) parts.push("强调色"); if (eff.icon_hide_bg) parts.push("透明底");
-    return "可调 " + parts.join("、");
-  }
-  function scopeCopy(key, label, eff) {
-    const s = eff.icon_style, a = eff.icon_accent, b = eff.icon_hide_bg;
-    if (!isEn()) {
-      if (key === "signature") return { scope: "accent", title: label + " · 强调色可调", text: "任务栏胶囊会跟随下方选择的强调色；图标样式与透明底不作用于它，所以不会显示。" };
-      if (key === "auto") return { scope: "accent", title: label + " · 所见即所得", text: "下方选择的图标样式、强调色与透明底会直接呈现在任务栏小组件上；托盘图标仍收起。" };
-      if (key === "ring") return { scope: "fixed", title: label + " · 固定状态配色", text: "经典圆环使用固定的状态配色，不受图标样式、强调色与透明底影响；想换外观可切换上方样式。" };
-      if (!s && !a && !b) return { scope: "fixed", title: label + " · 固定外观", text: "此样式使用固定的造型与配色，不读取图标样式、强调色或透明底；下方只保留仍会生效的显示位置。" };
-      if (a && !s && !b) return { scope: "accent", title: label + " · 强调色可调", text: "任务栏上的强调色会跟随下方选择；图标样式与透明底不作用于它，所以不会显示。" };
-      if (s && a && b) return { scope: "accent", title: label + " · 所见即所得", text: "下方选择的图标样式、强调色与透明底会直接呈现在任务栏小组件上。" };
-      const parts = []; if (s) parts.push("图标样式"); if (a) parts.push("强调色"); if (b) parts.push("透明底");
-      return { scope: parts.length ? "accent" : "fixed", title: label + " · 按需显示", text: "此样式只读取" + parts.join("、") + "，下方只显示会真正作用于它的选项。" };
-    }
-    if (key === "signature") return { scope: "accent", title: label + " · Adjustable accent", text: "The taskbar capsule follows the accent selected below. Icon style and transparent background don't apply to it, so they are hidden." };
-    if (key === "auto") return { scope: "accent", title: label + " · What you see is what you get", text: "The icon style, accent and transparent background selected below render directly on the taskbar widget. The tray icon stays hidden." };
-    if (key === "ring") return { scope: "fixed", title: label + " · Fixed status colors", text: "The classic ring keeps its fixed status palette and ignores icon style, accent and transparent background. Switch styles above to change its look." };
-    if (!s && !a && !b) return { scope: "fixed", title: label + " · Fixed appearance", text: "This style uses a fixed shape and palette and ignores icon style, accent and transparent background. Only display location remains below." };
-    if (a && !s && !b) return { scope: "accent", title: label + " · Adjustable accent", text: "Its accent follows the selection below. Icon style and transparent background don't apply to it and are hidden." };
-    if (s && a && b) return { scope: "accent", title: label + " · What you see is what you get", text: "The icon style, accent and transparent background below render directly on the taskbar widget." };
-    const parts = []; if (s) parts.push("icon style"); if (a) parts.push("accent"); if (b) parts.push("transparent background");
-    return { scope: parts.length ? "accent" : "fixed", title: label + " · Only what applies", text: "This style only reads " + parts.join(", ") + ". Options are shown only when they truly affect it." };
-  }
 
-  function activeTargetName() {
-    const v = ui.appearance.values;
-    if (v && v.taskbar_widget === false) return t("target.tray");
-    if (v && v.taskbar_widget === true) return t("target.widget");
-    return t("target.current");
+  /* One short, factual line, and only when the chosen taskbar style actually hides controls below. */
+  function widgetStyleNote(key, eff) {
+    const s = eff.icon_style, a = eff.icon_accent, b = eff.icon_hide_bg;
+    if (s && a && b) return "";
+    if (a && !s && !b) return tr("强调色可调，底色固定为石墨色。", "Accent is adjustable; the graphite base is fixed.");
+    if (!s && !a && !b) return key === "ring" ? tr("固定使用状态色。", "Uses the fixed status colors.") : tr("外观固定，不可调整。", "This style has a fixed appearance.");
+    const parts = [];
+    if (s) parts.push(tr("图标样式", "icon style"));
+    if (a) parts.push(tr("强调色", "accent color"));
+    if (b) parts.push(tr("透明底", "transparent background"));
+    return tr("可调整：" + parts.join("、") + "。", "Adjustable: " + parts.join(", ") + ".");
   }
-  function activeActionLabel() {
-    const a = ui.appearance.action;
-    if (a && a.kind === "label") return isEn() ? a.en : a.zh;
-    if (a && a.kind === "language") { const lang = ui.appearance.values && ui.appearance.values.language; return lang === "en-US" ? "English" : "简体中文"; }
-    return activeTargetName();
-  }
-  function idleStatusText() {
-    const st = ui.appearance;
-    if (st.activePage === "appearance" || !st.activePage) return st.values ? t("idle.on", { label: activeTargetName() }) : t("trial.source");
-    return t("trial.source");
-  }
-  function savingStatusText(action) {
-    if (action && action.kind === "label") return t("saving.generic", { label: activeActionLabel() });
-    if (action && action.kind === "autostart") return t("saving.generic", { label: t("gen.autostart") });
-    if (action && action.kind === "language") return t("saving.language");
-    return t("saving.on", { label: activeTargetName() });
-  }
-  function savedStatusText(isReset) {
-    const st = ui.appearance, a = st.action;
-    if (isReset) return t("reset.on", { label: activeTargetName() });
-    if (a && a.kind === "label") return t("saved.generic", { label: activeActionLabel() });
-    if (a && a.kind === "autostart") return t("saved.generic", { label: t("gen.autostart") });
-    if (a && a.kind === "language") return t("saved.language", { label: a.langLabel || activeActionLabel() });
-    return t("saved.on", { label: activeTargetName() });
-  }
-  function setIdleStatus() { setAsStatus("idle", idleStatusText()); }
 
   function validSettingsPayload(res) {
     return !!(res && res.ok === true && res.values && typeof res.values === "object" &&
@@ -769,23 +708,24 @@
   }
   function localizeServerError(message) {
     const msg = String(message || "");
-    if (!isEn()) return msg;
-    if (!msg || /[\u4e00-\u9fff]/.test(msg) === false) return msg || t("err.unknown");
-    if (msg.indexOf("读取外观设置失败") >= 0 || msg.indexOf("读取设置失败") >= 0) return t("err.load") + " — make sure the data folder is readable, then retry.";
-    if (msg.indexOf("配置未能写入") >= 0) return "Couldn't save — the data folder may not be writable. Your previous settings are still active.";
-    if (msg.indexOf("恢复默认") >= 0) return t("err.reset");
-    if (msg.indexOf("保存失败") >= 0) return t("err.save");
-    if (msg.indexOf("开机自动启动") >= 0) return "Couldn't change Launch at sign-in. Windows may have blocked the change.";
-    if (msg.indexOf("设备当前不可用") >= 0) return "That device is no longer available. Choose another one.";
-    if (msg.indexOf("不支持") >= 0) return "That option isn't available.";
-    if (msg.indexOf("只能是开或关") >= 0) return "This setting must be on or off.";
+    if (!msg) return t("err.unknown");
+    if (/读取.*设置失败|读取外观设置失败/.test(msg)) return t("err.load");
+    if (/只能是开或关/.test(msg)) return t("err.boolean");
+    if (/开机自动启动/.test(msg)) return t("err.autostart");
+    if (/设备当前不可用|指定的设备/.test(msg)) return t("err.device");
+    if (/恢复默认/.test(msg)) return t("err.reset");
+    if (/不支持/.test(msg)) return t("err.unsupported");
+    if (/操作失败/.test(msg)) return t("err.generic");
+    if (/未知错误/.test(msg)) return t("err.unknown");
+    if (/保存失败|配置未能写入|无法写入配置文件|无法重新读取配置/.test(msg)) return t("err.save");
+    if (!/[\u4e00-\u9fff]/.test(msg)) return msg;
     return t("err.save");
   }
   function settingsErrorText(err) {
     if (!err) return t("err.unknown");
-    let text = typeof err === "string" ? err : (err.message ? String(err.message) : String(err));
-    if (/[\u4e00-\u9fff]/.test(text)) return localizeServerError(text);
-    return text || t("err.unknown");
+    const raw = typeof err === "string" ? err : (err.message ? String(err.message) : String(err));
+    if (!raw) return t("err.unknown");
+    return /[\u4e00-\u9fff]/.test(raw) ? localizeServerError(raw) : raw;
   }
 
   function collectPreviews(data) {
@@ -793,12 +733,21 @@
     ((data && data.styles) || []).forEach(function (row) { if (row && row.key) out[row.key] = typeof row.preview === "string" ? row.preview : ""; });
     return out;
   }
+  function setIdleStatus() { setAsStatus("idle", ""); }
   function setAsStatus(tone, text, detail) {
+    const st = ui.appearance;
+    if (st.statusTimer) { window.clearTimeout(st.statusTimer); st.statusTimer = 0; }
     const box = $("appearanceStatus");
     box.dataset.tone = tone;
-    $("appearanceStatusIcon").innerHTML = STATUS_ICONS[tone] || STATUS_ICONS.idle;
+    $("appearanceStatusIcon").innerHTML = STATUS_ICONS[tone] || "";
     $("appearanceStatusText").textContent = text || "";
     if (detail) box.title = String(detail); else box.removeAttribute("title");
+    if (tone === "saved") {
+      st.statusTimer = window.setTimeout(function () {
+        st.statusTimer = 0;
+        if (st.open && box.dataset.tone === "saved") setIdleStatus();
+      }, SAVED_STATUS_MS);
+    }
   }
   function setAppearanceView(view, errorText) {
     $("appearanceLoading").hidden = view !== "loading";
@@ -822,7 +771,7 @@
     if (resetIdle && st.open) setIdleStatus();
   }
 
-  /* ───────── Catalog rendering (localized, still 100% API-driven) ───────── */
+  /* ───────── Catalog rendering (localized, still API-driven) ───────── */
   function ensureCatalog(data) {
     const st = ui.appearance;
     const sig = JSON.stringify([
@@ -846,25 +795,23 @@
 
     st.accents = (data.accents || []).map(function (a) {
       const hex = /^#[0-9a-fA-F]{6}$/.test(String(a.hex)) ? String(a.hex) : "#44d62c";
-      return { key: String(a.key), label: String(a.zh || a.label || a.key), label_en: String(a.en || a.label_en || a.key), hex: hex, soft: /^#[0-9a-fA-F]{6}$/.test(String(a.soft)) ? String(a.soft) : hex, rgb: hexToRgb(hex) || [68, 214, 44], swatch: /^#[0-9a-fA-F]{6}$/.test(String(a.soft)) ? String(a.soft) : hex };
+      return { key: String(a.key), label: String(a.zh || a.label || a.key), label_en: String(a.en || a.label_en || a.key), hex: hex, soft: /^#[0-9a-fA-F]{6}$/.test(String(a.soft)) ? String(a.soft) : hex, rgb: hexToRgb(hex) || [68, 214, 44] };
     });
     $("accentGrid").innerHTML = st.accents.map(function (a) {
       return '<button class="accent-option" type="button" role="radio" aria-checked="false" tabindex="-1" data-accent="' + esc(a.key) + '" style="--sw:' + a.hex + ';--sw-rgb:' + a.rgb.join(", ") + '">' +
-        '<span class="accent-dot" aria-hidden="true">' + AS_CHECK + '</span><span class="accent-name">' + esc(isEn() ? a.label_en : a.label) + '</span>' +
-        '<span class="accent-hex" aria-hidden="true">' + esc(a.hex.toUpperCase()) + '</span></button>';
+        '<span class="accent-dot" aria-hidden="true">' + AS_CHECK + '</span><span class="accent-name">' + esc(isEn() ? a.label_en : a.label) + '</span></button>';
     }).join("");
 
-    function colorOptions(rows, group) {
+    function colorOptions(rows) {
       return (rows || []).map(function (a) {
         const hex = /^#[0-9a-fA-F]{6}$/.test(String(a.hex)) ? String(a.hex) : "#8f9bff";
         const soft = /^#[0-9a-fA-F]{6}$/.test(String(a.soft)) ? String(a.soft) : hex;
         const deep = /^#[0-9a-fA-F]{6}$/.test(String(a.deep)) ? String(a.deep) : hex;
-        const label = isEn() ? String(a.label_en || a.label || a.key) : String(a.label || a.key);
         return { key: String(a.key), label: String(a.label || a.key), label_en: String(a.label_en || a.label || a.key), hex: hex, soft: soft, deep: deep };
       });
     }
-    st.lowOptions = colorOptions(data.status_low_options || [], "low");
-    st.criticalOptions = colorOptions(data.status_critical_options || [], "critical");
+    st.lowOptions = colorOptions(data.status_low_options || []);
+    st.criticalOptions = colorOptions(data.status_critical_options || []);
     function colorMarkup(rows) {
       return rows.map(function (a) {
         return '<button class="status-color-option" type="button" role="radio" aria-checked="false" tabindex="-1" data-status-color="' + esc(a.key) + '" style="--c:' + a.hex + ';--c-rgb:' + rgbCsv(rgbOf(a.hex)) + ';--c-soft:' + a.soft + ';--c-deep:' + a.deep + '" title="' + esc(a.hex.toUpperCase()) + '">' +
@@ -883,83 +830,40 @@
       const key = String(w.key);
       const label = widgetLabel(key, String(w.label == null ? key : w.label));
       st.widgetLabels[key] = label;
-      return '<button class="widget-option" type="button" role="radio" aria-checked="false" tabindex="-1" data-widget-style="' + esc(key) + '">' +
+      return '<button class="widget-option" type="button" role="radio" aria-checked="false" tabindex="-1" data-widget-style="' + esc(key) + '" aria-label="' + esc(label) + '">' +
         '<span class="ws-icon" aria-hidden="true">' + (WIDGET_ICONS[key] || WIDGET_ICONS.fallback) + '</span>' +
-        '<span class="ws-copy"><span class="ws-name">' + esc(label) + '</span><span class="ws-desc">' + esc(widgetStyleSummary(key, data)) + '</span></span>' +
+        '<span class="ws-name">' + esc(label) + '</span>' +
         '<span class="ws-check" aria-hidden="true">' + AS_CHECK + '</span></button>';
     }).join("");
   }
 
   function paintChrome(st) {
-    const v = st.values;
     const page = st.activePage || "appearance";
-    const isWidget = !!(v && v.taskbar_widget);
-    const chip = $("appearanceTargetChip");
-    if (page === "appearance") {
-      chip.hidden = false;
-      $("appearanceTargetPrefix").textContent = tr("作用于", "Affects");
-      $("appearanceTargetText").textContent = isWidget ? t("target.widget") : t("target.tray");
-      $("appearanceDesc").textContent = isWidget
-        ? tr("当前调整的是任务栏电量小组件；下方只显示会真正作用于它的选项。", "You're styling the taskbar battery widget. Only options that truly affect it are shown.")
-        : tr("当前调整的是通知区域的托盘图标；下方图标样式、强调色与透明底都会直接作用于它。", "You're styling the notification-area tray icon. Icon style, accent and transparent background apply directly to it.");
-    } else {
-      chip.hidden = true;
-      $("appearanceDesc").textContent = page === "general"
-        ? tr("这些偏好会立即保存；通知、更新和开机启动由托盘在后台自动接管。", "These preferences save immediately. Notifications, updates and startup are handled by the background tray process.")
-        : page === "language" ? tr("选择界面语言，主面板、设置中心与提示文案会立即切换。", "Choose your interface language. The dashboard, Settings Center and messages switch immediately.")
-          : tr("版本、作者与开源信息。", "Version, author and open-source information.");
-    }
     const onAppearance = page === "appearance";
-    if (!st.resetArmed) $("appearanceReset").textContent = t("reset.label");
-    $("appearanceReset").hidden = !onAppearance || !(st.lastGood && st.values);
-    $("appearanceResetSep").hidden = !onAppearance || !(st.lastGood && st.values);
+    const reset = $("appearanceReset");
+    if (!st.resetArmed) reset.textContent = t("reset.label");
+    reset.hidden = !onAppearance || !(st.lastGood && st.values);
     if (!onAppearance) disarmReset(false);
-    if ($("appearanceStatus").dataset.tone === "idle") setIdleStatus();
   }
 
-  /* ───────── Appearance page ───────── */
+  /* ───────── Appearance ───────── */
   function paintContext(st, v, eff, isWidget, showSurface) {
     const key = v.widget_icon_style;
-    const widgetLabelText = widgetLabel(key, st.widgetLabels[key] || key);
-    const scope = scopeCopy(key, widgetLabelText, eff);
-    $("appearanceSheet").dataset.target = isWidget ? "widget" : "tray";
-    $("appearanceSheet").dataset.scope = isWidget ? scope.scope : "full";
+    const sheet = $("appearanceSheet");
+    sheet.dataset.target = isWidget ? "widget" : "tray";
 
     $("widgetStyleSection").hidden = !isWidget;
     $("styleSection").hidden = !eff.icon_style;
-    // 2.0.2: the accent always recolors the main UI and the low/critical palettes always apply there,
-    // so these two sections stay visible even when the selected widget style ignores them.
+    // Accent and status palettes always recolor the main UI, even when the taskbar style ignores them.
     $("accentSection").hidden = false;
     $("statusSection").hidden = false;
-    $("surfaceRow").hidden = !showSurface;
-    $("appearanceOptionsPanel").classList.toggle("is-location-only", !showSurface);
+    $("toggleHideBg").hidden = !showSurface;
 
-    let step = 0;
-    $$(".as-step", $("page-appearance")).forEach(function (badge) {
-      const sec = badge.closest(".as-section");
-      if (sec && !sec.hidden) { step += 1; badge.textContent = (step < 10 ? "0" : "") + step; }
-    });
-    $("appearanceSheet").dataset.density = step >= 4 ? "dense" : "regular";
-
-    $("widgetScopeTitle").textContent = scope.title;
-    $("widgetScopeText").textContent = scope.text;
-    $("widgetScopeNote").dataset.scope = scope.scope;
-    $("widgetScopeIcon").innerHTML = WIDGET_ICONS[key] || WIDGET_ICONS.fallback;
-
-    $("asStyleTitleText").textContent = isEn() ? (isWidget ? "Battery icon style" : "Tray icon style") : (isWidget ? "电量图标样式" : "托盘图标样式");
-    $("asStyleHint").textContent = isEn()
-      ? (isWidget ? "Renders directly on the taskbar widget" : "Replaces the tray icon in the notification area")
-      : (isWidget ? "所选造型会直接显示在任务栏小组件上" : "所选造型会直接替换通知区域的托盘图标");
-    const accentTitle = $("asAccentTitleText");
-    accentTitle.textContent = tr("主题强调色", "Theme accent");
-    $("asAccentHint").textContent = isEn()
-      ? (key === "ring" && isWidget ? "Recolors the panel & tray icons; the classic ring keeps its fixed palette" : "Recolors the dashboard, tray icon and styles that use an accent")
-      : (key === "ring" && isWidget ? "主界面与托盘图标跟随换色；经典圆环保持固定状态色" : "同时为主界面、托盘图标与支持强调色的样式换色");
-    $("asAccentTitle").setAttribute("aria-label", accentTitle.textContent);
-    $("asOptionsTitleText").textContent = showSurface ? tr("底色与位置", "Background & location") : tr("显示位置", "Display location");
-    $("asOptionsHint").textContent = showSurface ? tr("这里的更改会立即生效", "Changes here apply immediately") : tr("切换显示位置后，选项会随可见目标变化", "Options adapt to the visible target when you switch location");
-    $("widgetStyleHint").textContent = tr("先选样式，下方只显示会作用于它的选项", "Pick a style first — only options that affect it are shown below");
-    $("widgetStyleLabel").textContent = tr("任务栏电量样式", "Taskbar battery style");
+    $("asStyleTitle").textContent = isWidget ? tr("图标样式", "Icon style") : tr("托盘图标样式", "Tray icon style");
+    const note = isWidget ? widgetStyleNote(key, eff) : "";
+    const noteEl = $("widgetStyleNote");
+    noteEl.textContent = note;
+    noteEl.hidden = !note;
     paintChrome(st);
   }
 
@@ -969,8 +873,9 @@
     const sheet = $("appearanceSheet");
     const eff = effectsFor(st);
     const isWidget = !!v.taskbar_widget;
+    // icon_hide_bg on an effects map is a capability flag: does this icon style draw a background at all?
     const showSurface = !!eff.icon_hide_bg;
-    // The settings sheet itself always follows the global accent; fixed-palette ring explains its own scope below.
+    // The dialog chrome always follows the chosen accent; fixed-palette styles simply explain their own scope.
     const chosen = st.accents.find(function (a) { return a.key === v.icon_accent; });
     const themeAccent = chosen || BRAND_ACCENT;
     sheet.style.setProperty("--accent", themeAccent.hex);
@@ -979,7 +884,6 @@
     $$(".style-tile", $("styleGrid")).forEach(function (btn) {
       const key = btn.dataset.style, on = v.icon_style === key;
       btn.setAttribute("aria-checked", on ? "true" : "false"); btn.tabIndex = on ? 0 : -1;
-      btn.classList.toggle("is-opaque", !v.icon_hide_bg);
       const uri = st.previews[key] || "", img = btn.querySelector(".style-img");
       if (/^data:image\/png;base64,/.test(uri)) { if (img.getAttribute("src") !== uri) img.src = uri; btn.classList.remove("no-preview"); }
       else { img.removeAttribute("src"); btn.classList.add("no-preview"); }
@@ -992,15 +896,12 @@
     $("toggleHideBg").setAttribute("aria-checked", v.icon_hide_bg ? "true" : "false");
     const locKey = v.taskbar_widget ? "widget" : "tray";
     $$(".choice-option", $("locationGroup")).forEach(function (btn) { const on = btn.dataset.location === locKey; btn.setAttribute("aria-checked", on ? "true" : "false"); btn.tabIndex = on ? 0 : -1; });
-    $("locationNote").textContent = v.taskbar_widget
-      ? tr("两者选其一：小组件会把托盘图标收起来", "One or the other: the widget hides the tray icon")
-      : tr("两者选其一：关闭小组件，仅显示托盘图标", "One or the other: the widget is off, only the tray icon is shown");
     $$(".widget-option", $("widgetStyleGroup")).forEach(function (btn) { const on = v.widget_icon_style === btn.dataset.widgetStyle; btn.setAttribute("aria-checked", on ? "true" : "false"); btn.tabIndex = on ? 0 : -1; });
     $("appearanceReset").disabled = !(st.lastGood && st.values);
     paintContext(st, v, eff, isWidget, showSurface);
   }
 
-  /* ───────── General / Language / About pages ───────── */
+  /* ───────── General / Language / About ───────── */
   function paintGeneral(st) {
     const v = st.values;
     if (!v) return;
@@ -1009,9 +910,9 @@
     const sel = $("deviceSelect");
     if (sel) {
       const rawDevices = Array.isArray(st.devices) ? st.devices.slice() : [];
-      const autoOption = { key: "auto", label: "自动选择（最近使用的设备）", label_en: "Automatic (most recently used)" };
+      const autoOption = { key: "auto", label: "自动（最近使用的设备）", label_en: "Automatic (most recently used)" };
       const options = rawDevices.some(function (d) { return d.key === "auto"; }) ? rawDevices : [autoOption].concat(rawDevices);
-      // Always keep the currently saved device selectable even if its log just rotated away.
+      // Keep the saved device selectable even if its log rotated away between polls.
       if (v.device && v.device !== "auto" && !options.some(function (d) { return d.key === v.device; })) options.push({ key: v.device, label: v.device, label_en: v.device });
       const sig = I18N.lang + "|" + options.map(function (d) { return d.key + ":" + (isEn() ? (d.label_en || d.label) : d.label); }).join("|");
       if (sel.dataset.sig !== sig) {
@@ -1027,11 +928,12 @@
   }
   function paintAbout(st) {
     const a = st.about || {};
+    const author = a.author || "IchigayaAr1sa";
     $("aboutName").textContent = a.name || "RazerBatteryTray";
     $("aboutVersion").textContent = a.version || "";
-    $("aboutAuthor").textContent = a.author || "IchigayaAr1sa";
+    $("aboutAuthor").textContent = author;
     $("aboutLicense").textContent = a.license || "MIT";
-    $("btnGithub").setAttribute("aria-label", (isEn() ? "View RazerBatteryTray by " : "在 GitHub 查看 RazerBatteryTray，作者 ") + (a.author || "IchigayaAr1sa"));
+    $("btnGithub").setAttribute("aria-label", isEn() ? "View " + (a.name || "RazerBatteryTray") + " by " + author + " on GitHub" : "在 GitHub 上查看 " + (a.name || "RazerBatteryTray") + " 项目（作者 " + author + "）");
   }
   function paintAll(st) {
     paintSettings(); paintGeneral(st); paintLanguage(st); paintAbout(st); paintChrome(st);
@@ -1052,13 +954,12 @@
     if (st.activePage === page && !focusTab) return;
     disarmReset(false);
     st.activePage = page;
-    if (st.pending === 0) st.action = null;
     $$("#settingsTabs .as-tab").forEach(function (tab) {
       const on = tab.dataset.page === page;
       tab.setAttribute("aria-selected", on ? "true" : "false"); tab.tabIndex = on ? 0 : -1;
       if (on && focusTab) { try { tab.focus({ preventScroll: true }); } catch (_) { tab.focus(); } }
     });
-    ["appearance", "general", "language", "about"].forEach(function (name) { $("page-" + name).hidden = name !== page; });
+    allowed.forEach(function (name) { $("page-" + name).hidden = name !== page; });
     $("appearanceBody").scrollTop = 0;
     paintChrome(st);
     if (st.values) {
@@ -1095,7 +996,7 @@
       const raw = err && err.message === "unsupported" ? t("err.unsupported") : (err && err.message === "invalid payload" ? t("err.generic") : settingsErrorText(err));
       setAppearanceView("error", raw);
       $("appearanceReset").disabled = true;
-      setAsStatus("error", tr("设置暂时不可用", "Settings are temporarily unavailable"), raw);
+      setAsStatus("error", t("loading.failed"), raw);
     }
   }
 
@@ -1130,6 +1031,8 @@
     if (!st.open) return;
     st.open = false; st.loading = false; st.token += 1; st.version += 1;
     disarmReset(false);
+    if (st.statusTimer) { window.clearTimeout(st.statusTimer); st.statusTimer = 0; }
+    setIdleStatus();
     const overlay = $("appearanceOverlay");
     overlay.classList.remove("is-open"); overlay.hidden = true;
     setUnderlyingInert(false);
@@ -1164,14 +1067,13 @@
     const st = ui.appearance;
     opts = opts || {};
     if (!st.values || st.values[key] === value) return st.chain;
-    const action = opts.action || ((opts.labelZh || opts.labelEn) ? { kind: "label", zh: opts.labelZh || "", en: opts.labelEn || "" } : { kind: "target" });
-    st.action = action;
+    st.action = opts.action || { kind: "target" };
     st.values = Object.assign({}, st.values, { [key]: value });
     if (key === "language") applyLanguage(value, true);
     else { applyPaletteFromState(st); paintSettings(); paintGeneral(st); }
     const version = ++st.version;
     st.pending += 1;
-    setAsStatus("saving", savingStatusText(action));
+    setAsStatus("saving", t("saving.on"));
     st.chain = st.chain.then(async function () {
       try {
         const a = api();
@@ -1185,7 +1087,7 @@
           applyPalette(res.palette || paletteFromState(st));
           if (key === "language") applyLanguage(st.values.language, true);
           paintAll(st);
-          setAsStatus("saved", savedStatusText(false));
+          setAsStatus("saved", t("saved.on"));
           if (key === "language") window.setTimeout(function () { poll(); }, 45);
         }
       } catch (err) {
@@ -1205,7 +1107,7 @@
     st.action = { kind: "autostart" };
     st.autostart = value; paintGeneral(st);
     const version = ++st.version; st.pending += 1;
-    setAsStatus("saving", savingStatusText(st.action));
+    setAsStatus("saving", t("saving.on"));
     st.chain = st.chain.then(async function () {
       try {
         const a = api();
@@ -1214,7 +1116,7 @@
         if (!res || !res.ok) throw new Error((res && res.error) || t("err.generic"));
         st.autostart = !!res.autostart;
         if (st.lastGood) st.lastGood.system = Object.assign({}, st.lastGood.system || {}, { autostart: st.autostart });
-        if (version === st.version) { paintGeneral(st); setAsStatus("saved", savedStatusText(false)); }
+        if (version === st.version) { paintGeneral(st); setAsStatus("saved", t("saved.on")); }
       } catch (err) {
         if (version === st.version) {
           st.autostart = !!(st.lastGood && st.lastGood.system && st.lastGood.system.autostart);
@@ -1234,7 +1136,7 @@
     st.resetArmed = true;
     const btn = $("appearanceReset");
     btn.classList.add("is-armed"); btn.textContent = t("reset.arm");
-    setAsStatus("idle", t("reset.idle"));
+    setAsStatus("hint", t("reset.idle"));
     if (st.resetTimer) window.clearTimeout(st.resetTimer);
     st.resetTimer = window.setTimeout(function () { disarmReset(true); }, 3600);
   }
@@ -1257,7 +1159,7 @@
           ensureCatalog(res);
           applyPalette(res.palette || paletteFromState(st));
           paintAll(st);
-          setAsStatus("saved", savedStatusText(true));
+          setAsStatus("saved", t("reset.on"));
         }
       } catch (err) {
         if (version === st.version) {
@@ -1553,16 +1455,16 @@
       requestSetting("status_critical", btn.dataset.statusColor);
     });
 
-    // Settings Center tabs: click or arrow-key roving, automatic activation, ARIA selected.
+    // Vertical settings tabs: click or arrow-key roving (all four arrows, Home, End), automatic activation.
     $$("#settingsTabs .as-tab").forEach(function (tab) {
       tab.addEventListener("click", function () { if (!tab.disabled) setActivePage(tab.dataset.page, false); });
       tab.addEventListener("keydown", function (ev) {
-        const keys = ["ArrowLeft", "ArrowRight", "Home", "End"];
+        const keys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"];
         if (keys.indexOf(ev.key) < 0 || tab.disabled) return;
         ev.preventDefault();
         const tabs = $$("#settingsTabs .as-tab").filter(function (x) { return !x.disabled; });
         let idx = tabs.indexOf(tab);
-        if (ev.key === "Home") idx = 0; else if (ev.key === "End") idx = tabs.length - 1; else idx = (idx + (ev.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+        if (ev.key === "Home") idx = 0; else if (ev.key === "End") idx = tabs.length - 1; else idx = (idx + ((ev.key === "ArrowRight" || ev.key === "ArrowDown") ? 1 : -1) + tabs.length) % tabs.length;
         setActivePage(tabs[idx].dataset.page, true);
       });
     });
@@ -1601,10 +1503,10 @@
         const a = api();
         if (!a || typeof a.open_github !== "function") throw new Error(t("err.unsupported"));
         const ok = await a.open_github();
-        if (ok === false) throw new Error(tr("无法打开默认浏览器，请手动访问项目主页。", "Couldn't open your browser. Please visit the project page manually."));
-        setAsStatus("saved", tr("已在浏览器中打开 GitHub 项目主页", "Opening the GitHub project page in your browser"));
+        if (ok === false) throw new Error(t("err.browser"));
+        setAsStatus("saved", tr("正在浏览器中打开项目主页…", "Opening the project page in your browser…"));
       } catch (err) {
-        const msg = settingsErrorText(err);
+        const msg = err && err.message ? String(err.message) : t("err.generic");
         setAsStatus("error", msg, msg);
       }
     });
