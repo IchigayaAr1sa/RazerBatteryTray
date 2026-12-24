@@ -1260,28 +1260,64 @@
     $("btnMax").addEventListener("click", toggleMax);
     $("btnClose").addEventListener("click", function () { const a = api(); if (a) a.close_window().catch(reportError); });
 
-    function requestWindowDrag() {
+    // 2.0.3：旧的 Win32 ReleaseCapture + WM_NCLBUTTONDOWN 在 WebView2 里拖不动，
+    // 改为 JS 跟踪按下后的屏幕位移，逐帧通过 pywebview window.move() 移动窗口。
+    // 标题栏、主内容卡片、文字、空白、图表都可拖；按钮/链接/设置/更新卡片不抢事件。
+    let dragSession = null;
+    let dragFrame = 0;
+    let dragPending = null;
+    function flushWindowDrag() {
+      dragFrame = 0;
+      if (!dragSession || !dragPending) return;
+      const pos = dragPending;
+      dragPending = null;
       const a = api();
-      if (!a) return;
+      if (!a || typeof a.move_window !== "function") return;
       try {
-        const pending = a.begin_drag();
+        const pending = a.move_window(pos.x, pos.y);
         if (pending && typeof pending.catch === "function") pending.catch(reportError);
       } catch (err) { reportError(err); }
     }
+    function onWindowDragMove(ev) {
+      if (!dragSession) return;
+      if (!(ev.buttons & 1)) { endWindowDrag(); return; }
+      dragPending = {
+        x: dragSession.originX + (ev.screenX - dragSession.startX),
+        y: dragSession.originY + (ev.screenY - dragSession.startY)
+      };
+      if (!dragFrame) dragFrame = window.requestAnimationFrame(flushWindowDrag);
+    }
+    function endWindowDrag() {
+      dragSession = null;
+      dragPending = null;
+      if (dragFrame) { window.cancelAnimationFrame(dragFrame); dragFrame = 0; }
+      window.removeEventListener("mousemove", onWindowDragMove);
+      window.removeEventListener("mouseup", endWindowDrag);
+      window.removeEventListener("blur", endWindowDrag);
+    }
+    function requestWindowDrag(ev) {
+      if (ev.button !== 0 || dragSession || !api()) return;
+      endWindowDrag();
+      // screenX - clientX 是窗口客户区原点（pywebview 内置 easy_drag 同一坐标口径）。
+      dragSession = {
+        startX: ev.screenX, startY: ev.screenY,
+        originX: ev.screenX - ev.clientX, originY: ev.screenY - ev.clientY
+      };
+      window.addEventListener("mousemove", onWindowDragMove);
+      window.addEventListener("mouseup", endWindowDrag);
+      window.addEventListener("blur", endWindowDrag);
+    }
     $("titlebar").addEventListener("mousedown", function (ev) {
       if (ev.button !== 0 || ev.target.closest("button")) return;
-      requestWindowDrag();
+      requestWindowDrag(ev);
     });
-    // 2.0.3：旧版只能在标题栏拖动，鼠标停在内容卡片上按住也拖不动窗口。
-    // 主面板任何非交互区域（空白、标题、图表、统计卡片）都可按住左键拖动窗口；
-    // 按钮/链接/表单与设置浮层、更新说明保持原有点击行为，不抢事件。
     const NO_DRAG = "button, a, input, select, textarea, label, [role='button'], [role='tab'], [contenteditable='true']";
     const mainContent = document.querySelector(".content");
     if (mainContent) {
       mainContent.addEventListener("mousedown", function (ev) {
         if (ev.button !== 0 || ui.appearance.open || ui.sheetOpen) return;
         if (ev.target.closest(NO_DRAG)) return;
-        requestWindowDrag();
+        requestWindowDrag(ev);
       });
     }
     $("titlebar").addEventListener("dblclick", function (ev) {

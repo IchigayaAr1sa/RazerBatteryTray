@@ -1384,13 +1384,26 @@ class PanelApi:
 
     # ---- 无边框窗口：拖动 / 最小化 / 最大化 / 关闭 ------------------------ #
     def begin_drag(self) -> bool:
-        hwnd = self._handle()
-        if not hwnd:
+        """保留旧桥接方法供兼容；2.0.3 起实际拖动改由前端 mousemove + move_window()。
+
+        旧实现 ReleaseCapture()+SendMessage(WM_NCLBUTTONDOWN,HTCAPTION) 在
+        WebView2/pywebview 的跨线程 API 回调里没有鼠标捕获，实机完全不动。
+        """
+        return bool(self._handle())
+
+    def move_window(self, x, y) -> bool:
+        """把窗口移到屏幕逻辑坐标 (x,y)。供前端按住页面拖动时逐帧调用。"""
+        win = self._window
+        if win is None:
             return False
         try:
-            user32 = ctypes.windll.user32
-            user32.ReleaseCapture()
-            user32.SendMessageW(ctypes.c_void_p(hwnd), 0x00A1, 2, 0)  # WM_NCLBUTTONDOWN / HTCAPTION
+            ix, iy = int(round(float(x))), int(round(float(y)))
+        except (TypeError, ValueError, OverflowError):
+            return False
+        if not (-32768 <= ix <= 32767 and -32768 <= iy <= 32767):
+            return False
+        try:
+            win.move(ix, iy)
             return True
         except Exception as exc:  # pragma: no cover
             _log("窗口拖动失败: %r" % (exc,))
