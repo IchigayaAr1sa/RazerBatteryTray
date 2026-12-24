@@ -2538,9 +2538,19 @@ def make_icon(level: Optional[int], charging: bool, size: int = 64,
     `light` 参数保留兼容旧调用（新版配色自带深底，不再区分任务栏明暗）。
     """
     if icon_styles is not None:
+        # 2.0.5：托盘图标与任务栏「跟随电量图标」共用主界面的状态色语义。
+        # 以前这里只传 accent，40%偏低仍显示薄荷绿、<20%固定旧红；现在把配置的
+        # 偏低/告急 RGB 一并交给 icon_styles 的透明与不透明两条渲染路径。
+        try:
+            from theme_palette import hex_to_rgb
+            low_rgb = hex_to_rgb(ICON_OPTIONS.get("status_low"), (143, 155, 255))
+            crit_rgb = hex_to_rgb(ICON_OPTIONS.get("status_critical"), (255, 92, 158))
+        except Exception:
+            low_rgb, crit_rgb = (143, 155, 255), (255, 92, 158)
         return icon_styles.render(ICON_OPTIONS["style"], level, charging, size,
                                   ICON_OPTIONS["accent"], ICON_OPTIONS["hide_bg"],
-                                  light=light, with_pct=with_pct)
+                                  light=light, with_pct=with_pct,
+                                  status_low=low_rgb, status_critical=crit_rgb)
     return _fallback_icon(level, charging, size)
 
 
@@ -2571,7 +2581,8 @@ _icon_cache = {}
 def tray_image(level: Optional[int], charging: bool, size: Optional[int] = None) -> Image.Image:
     size = size or tray_icon_size()
     key = (level, charging, size,
-           ICON_OPTIONS["style"], ICON_OPTIONS["accent"], ICON_OPTIONS["hide_bg"])
+           ICON_OPTIONS["style"], ICON_OPTIONS["accent"], ICON_OPTIONS["hide_bg"],
+           ICON_OPTIONS.get("status_low"), ICON_OPTIONS.get("status_critical"))
     if key not in _icon_cache:
         _icon_cache[key] = make_icon(level, charging, size)
         if len(_icon_cache) > 512:

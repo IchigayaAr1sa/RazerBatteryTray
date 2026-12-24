@@ -42,6 +42,7 @@
 * 通用/语言：通用按「启动与更新 / 通知 / 设备」三个朴素分组，每项只留一行基于事实的短说明，如「登录 Windows 后自动启动。」「下载完成后自动安装并重启。」「在全屏应用、游戏或勿扰模式下暂停通知。」；语言页仅保留「界面语言」与 简体中文 / English 两个原生名称单选项。英文采用 idiomatic sentence case（Settings / Appearance / Display location / Taskbar style / Accent color / Battery status colors / Restore defaults / Done 等），无堆砌形容词。
 * 关于页：移除“安静地守在任务栏…”宣传语、大图标、渐变主卡、业余/非官方徽章墙。标准桌面软件 About 布局：适度应用图标、名称、中性动态版本标签（2.0.5-preview）、一句事实描述（非官方雷蛇无线鼠标电量监控，数据来自本机 Razer Synapse 4 日志）、作者 IchigayaAr1sa、开源许可 MIT License、克制按钮「在 GitHub 上查看 / View on GitHub」、小字商标与非关联声明。
 * 保留：四页键盘/aria导航（窄栏另支持上下方向）、焦点圈定、Esc/F5、乐观保存/回滚、恢复默认二次确认、自启/设备/浏览器API、主题与状态色即时预览、WYSIWYG可见性。未改后端API/配色数值/图表逻辑/版本渠道。`APP_VERSION=2.0.5-preview` 仅标识本地预览，UA同步；README/公共渠道版本仍为2.0.4。
+* **修复「跟随电量图标」不随电量状态变色。** 实机40%时主界面圆环/曜石仪表已切鸢尾紫偏低，但任务栏选「跟随电量图标 + 轻量数字」仍是薄荷绿。根因：auto 调 `rt.make_icon` → 旧 `icon_styles.render` 只看 accent，且 ≤20% 用硬编码旧红，完全没接 `ICON_OPTIONS.status_low/status_critical`。现 `make_icon` 把已解析的偏低/告急 RGB 传给 icon_styles，透明白底与不透明曜石两条渲染路径均按主界面阈值：≥50% 用强调色、20–49% 用偏低色、<20% 用告急色、充电保持冰蓝闪电；六种图标样式的描边/进度/文字/背景光都跟随，经典圆环小组件本体不变。托盘方形图标（托盘图标模式）也统一生效；`tray_image` 缓存键加入两状态色，切换偏低/告急色立即刷新。独立测试覆盖6样式×透明/不透明×正常/边界20/49/19/10/充电、切换accent与低频色/告急色、缓存失效全部通过；旧直接调用不传状态色仍走兼容路径，786项旧回归保持通过。
 
 ### 预览与验证
 

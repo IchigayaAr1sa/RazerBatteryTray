@@ -175,8 +175,23 @@ _OB_FILLS = {
 }
 
 
-def _ob_tone(level: Optional[int], charging: bool, accent: str) -> dict:
-    """不透明模式的状态色：不受浅色任务栏降饱和影响（石墨底本身恒为深色）。"""
+def _status_fills(signal):
+    """把可配置状态色压成电池填充用的深色宝石渐变，保证近白读数对比度。"""
+    return (_mix(signal, (12, 18, 30), 0.42), _mix(signal, (10, 16, 28), 0.62))
+
+
+def _ob_tone(level: Optional[int], charging: bool, accent: str,
+             status_low=None, status_critical=None) -> dict:
+    """不透明模式的状态色：不受浅色任务栏降饱和影响（石墨底本身恒为深色）。
+
+    传入 status_low / status_critical（0–255 RGB）时采用与主界面一致的语义阈值：
+    >=50 正常用强调色，20–49 偏低用偏低色，<20 告急用告急色，充电仍冰蓝。
+    不传时保留旧行为，供 2.0.0 兼容渲染/历史测试使用。
+    """
+    semantic = status_low is not None or status_critical is not None
+    low_signal = tuple(status_low or (143, 155, 255))[:3]
+    crit_signal = tuple(status_critical or (255, 92, 158))[:3]
+    accent_rgb = ACCENTS.get(accent, ACCENTS["mint"])
     fill_top = fill_bottom = None
     if level is None:
         signal = _OB_MUTED
@@ -187,14 +202,24 @@ def _ob_tone(level: Optional[int], charging: bool, accent: str) -> dict:
         ink = _mix((240, 250, 255), signal, 0.16)
         glow_alpha = 48
         fill_top, fill_bottom = (24, 116, 168), (18, 88, 132)
-    elif level <= 20:
+    elif semantic and level < 20:
+        signal = crit_signal
+        ink = _mix((255, 246, 250), signal, 0.10)
+        glow_alpha = 46
+        fill_top, fill_bottom = _status_fills(signal)
+    elif semantic and level < 50:
+        signal = low_signal
+        ink = _mix((248, 248, 255), signal, 0.10)
+        glow_alpha = 42
+        fill_top, fill_bottom = _status_fills(signal)
+    elif not semantic and level <= 20:
         signal = LOW
         ink = _mix((255, 244, 244), signal, 0.15)
         glow_alpha = 46
         fill_top, fill_bottom = (193, 58, 79), (138, 38, 58)
     else:
         key = accent if accent in _OB_FILLS else "mint"
-        signal = ACCENTS[key]
+        signal = accent_rgb
         ink = _mix(_OB_INK, signal, 0.10)
         glow_alpha = 42
         fill_top, fill_bottom = _OB_FILLS[key]
@@ -204,6 +229,10 @@ def _ob_tone(level: Optional[int], charging: bool, accent: str) -> dict:
         "fill_bottom": fill_bottom,
         "ink": ink,
         "glow_alpha": glow_alpha,
+        "semantic": semantic,
+        "low": low_signal,
+        "critical": crit_signal,
+        "accent": accent_rgb,
     }
 
 
@@ -302,9 +331,20 @@ def _ob_ring_arc(draw, box, start: float, end: float, width: int, fill) -> None:
 
 
 def _render_opaque(style: str, level: Optional[int], charging: bool, size: int,
-                   accent: str, others: Optional[Sequence[int]], with_pct: Optional[bool]) -> Image.Image:
-    tone = _ob_tone(level, charging, accent)
+                   accent: str, others: Optional[Sequence[int]], with_pct: Optional[bool],
+                   status_low=None, status_critical=None) -> Image.Image:
+    tone = _ob_tone(level, charging, accent, status_low, status_critical)
     signal, ink = tone["signal"], tone["ink"]
+
+    def cell_tone(lv):
+        if tone["semantic"]:
+            if lv < 20:
+                return tone["critical"]
+            if lv < 50:
+                return tone["low"]
+        elif lv <= 20:
+            return LOW
+        return tone["accent"]
     amount = _amt(level)
     tight = size < 30
     label_pct = (not tight) if with_pct is None else bool(with_pct)
@@ -411,7 +451,7 @@ def _render_opaque(style: str, level: Optional[int], charging: bool, size: int,
             x = 8.0 + (i % 2) * 45.0
             y = 8.0 + (i // 2) * 45.0
             cells.append((lv, x, y))
-            col = _OB_MUTED if lv is None else (LOW if lv <= 20 else ACCENTS.get(accent, ACCENTS["mint"]))
+            col = _OB_MUTED if lv is None else cell_tone(lv)
             cell_fill = _mix((15, 21, 30), col, 0.105 if lv is not None else 0.045)
             cell_edge = _mix(signal if lv is None else col, (255, 255, 255), 0.06)
             rr(draw, x, y, x + 39.0, y + 39.0, 11.5, fill=RGBA(cell_fill), outline=RGBA(cell_edge),
@@ -419,7 +459,7 @@ def _render_opaque(style: str, level: Optional[int], charging: bool, size: int,
         for lv, x, y in cells:
             if lv is None:
                 continue
-            col = LOW if lv <= 20 else ACCENTS.get(accent, ACCENTS["mint"])
+            col = cell_tone(lv)
             # 进度槽 + 填充
             track_col = _mix((31, 40, 53), col, 0.18)
             rr(draw, x + 8.5, y + 28.0, x + 30.5, y + 32.6, 2.3, fill=RGBA(track_col))
@@ -440,7 +480,7 @@ def _render_opaque(style: str, level: Optional[int], charging: bool, size: int,
         for lv, x, y in cells:
             if lv is None:
                 continue
-            col = LOW if lv <= 20 else ACCENTS.get(accent, ACCENTS["mint"])
+            col = cell_tone(lv)
             _ob_text(icon, str(int(lv)), x + 19.5, y + 16.6, 19.5, 32, _mix(_OB_INK, col, 0.10))
     return icon
 
@@ -449,25 +489,38 @@ def render(style: str, level: Optional[int], charging: bool, size: int,
            accent: str = "mint", hide_bg: bool = True,
            others: Optional[Sequence[int]] = None,
            light: Optional[bool] = None,
-           with_pct: Optional[bool] = None) -> Image.Image:
+           with_pct: Optional[bool] = None,
+           status_low=None, status_critical=None) -> Image.Image:
     """画一个正方形图标。
 
-    默认 `hide_bg=True`：透明底，只画线条和数字，直接叠在任务栏上（输出与 2.0.0 逐字节一致）。
-    `hide_bg=False`：改用自绘的曜石仪表图标——石墨圆角底板 + 状态色强调 + 近白高对比读数。
+    默认 `hide_bg=True`：透明底，只画线条和数字，直接叠在任务栏上；不传状态色时
+    输出与 2.0.0 兼容路径一致。`hide_bg=False`：曜石仪表图标。
+    传入 `status_low` / `status_critical`（RGB 0–255）时，透明与不透明两条路径
+    都按主界面口径着色：>=50 强调色、20–49 偏低色、<20 告急色，充电始终冰蓝。
     """
     style = style if style in STYLE_KEYS else "tile"
     if not hide_bg:
         return _render_opaque(style, level, charging, size, accent if accent in ACCENTS else "mint",
-                              others, with_pct)
+                              others, with_pct, status_low, status_critical)
     acc = ACCENTS.get(accent, ACCENTS["mint"])
+    semantic = status_low is not None or status_critical is not None
     is_light = taskbar_light() if light is None else light
+    low_src = tuple(status_low or (143, 155, 255))[:3] if semantic else LOW
+    crit_src = tuple(status_critical or (255, 92, 158))[:3] if semantic else LOW
     if is_light:                       # 浅色任务栏上把主色调深，否则飘
         acc = _mix(acc, (24, 30, 28), 0.42)
-        low = _mix(LOW, (24, 30, 28), 0.28)
+        low = _mix(low_src, (24, 30, 28), 0.32 if semantic else 0.28)
+        critical = _mix(crit_src, (24, 30, 28), 0.32 if semantic else 0.28)
     else:
-        low = LOW
+        low = low_src
+        critical = crit_src
 
-    shade = acc if level is None else (MUTED if False else (low if level <= 20 else acc))
+    if level is None:
+        shade = acc
+    elif semantic:
+        shade = critical if level < 20 else (low if level < 50 else acc)
+    else:
+        shade = low if level <= 20 else acc
     if charging and level is not None:
         # 充电不只是"颜色跟着电量"——换成统一的天蓝，一眼能看出在充
         shade = CHARGING
@@ -549,7 +602,12 @@ def render(style: str, level: Optional[int], charging: bool, size: int,
         for i, lv in enumerate(values):
             cx = 3 + (i % 2) * 48
             cy = 3 + (i // 2) * 48
-            cell = muted if lv is None else (low if lv <= 20 else acc)
+            if lv is None:
+                cell = muted
+            elif semantic:
+                cell = critical if lv < 20 else (low if lv < 50 else acc)
+            else:
+                cell = low if lv <= 20 else acc
             R(cx, cy, cx + 46, cy + 46, 15, fill=surface(), outline=outline(cell),
               width=max(1, int(round((2.2 if tight else 1.2) * p))))
             if lv is not None:
