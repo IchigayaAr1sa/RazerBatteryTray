@@ -1259,11 +1259,31 @@
     $("btnMin").addEventListener("click", function () { const a = api(); if (a) a.minimize_window().catch(reportError); });
     $("btnMax").addEventListener("click", toggleMax);
     $("btnClose").addEventListener("click", function () { const a = api(); if (a) a.close_window().catch(reportError); });
+
+    function requestWindowDrag() {
+      const a = api();
+      if (!a) return;
+      try {
+        const pending = a.begin_drag();
+        if (pending && typeof pending.catch === "function") pending.catch(reportError);
+      } catch (err) { reportError(err); }
+    }
     $("titlebar").addEventListener("mousedown", function (ev) {
       if (ev.button !== 0 || ev.target.closest("button")) return;
-      const a = api();
-      if (a) { try { a.begin_drag(); } catch (err) { reportError(err); } }
+      requestWindowDrag();
     });
+    // 2.0.3：旧版只能在标题栏拖动，鼠标停在内容卡片上按住也拖不动窗口。
+    // 主面板任何非交互区域（空白、标题、图表、统计卡片）都可按住左键拖动窗口；
+    // 按钮/链接/表单与设置浮层、更新说明保持原有点击行为，不抢事件。
+    const NO_DRAG = "button, a, input, select, textarea, label, [role='button'], [role='tab'], [contenteditable='true']";
+    const mainContent = document.querySelector(".content");
+    if (mainContent) {
+      mainContent.addEventListener("mousedown", function (ev) {
+        if (ev.button !== 0 || ui.appearance.open || ui.sheetOpen) return;
+        if (ev.target.closest(NO_DRAG)) return;
+        requestWindowDrag();
+      });
+    }
     $("titlebar").addEventListener("dblclick", function (ev) {
       if (ev.target.closest("button")) return;
       toggleMax();

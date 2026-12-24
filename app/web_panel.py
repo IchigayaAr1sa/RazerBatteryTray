@@ -765,6 +765,19 @@ class PanelService:
             week, prev = dp.week_rows(history, pid, 14)
         except Exception as exc:  # pragma: no cover
             _log("统计最近 7 天耗电失败: %r" % (exc,))
+        # 2.0.3：旧 Tk 面板悬停某天时末尾会显示当天实际速率（掉电% / 在用小时）。
+        # Web 版此前只显示掉电和在用时长，把今天的速率放回默认摘要，并保留在每天/每根柱子的悬浮里。
+        today_rate = None
+        for day, drop, day_hours, _sampled in week:
+            if day == today and drop > 0 and day_hours > 0:
+                today_rate = drop / float(day_hours)
+                break
+        if today_rate is not None:
+            if en:
+                parts.insert(0, "Today: %.1f %%/h" % today_rate)
+            else:
+                parts.insert(0, "今日速率 %.1f %%/h" % today_rate)
+            note = " · ".join(parts)
         total = sum(d for _, d, _, _ in week)
         prev_total = sum(d for _, d, _, _ in prev)
         hours = sum(h for _, _, h, _ in week)
@@ -785,15 +798,21 @@ class PanelService:
                 week_note += " · 比上周%s %d%%" % ("快" if delta >= 0 else "慢", abs(int(round(delta))))
         bars = []
         if total > 0:
-            for i, (day, drop, day_hours, _sampled) in enumerate(week):
+            for i, (day, drop, day_hours, sampled) in enumerate(week):
                 if en:
                     tip = "%s · dropped %d%%" % (day.strftime("%m-%d"), int(drop))
                     if day_hours > 0:
                         tip += " · in use %.1f h" % day_hours
+                    if drop > 0 and day_hours > 0:
+                        tip += " (%.1f %%/h%s)" % (drop / float(day_hours),
+                                                    ", estimated" if not sampled else "")
                 else:
                     tip = "%s · 掉电 %d%%" % (day.strftime("%m-%d"), int(drop))
                     if day_hours > 0:
                         tip += " · 在用 %.1f 小时" % day_hours
+                    if drop > 0 and day_hours > 0:
+                        tip += "（%.1f %%/h%s）" % (drop / float(day_hours),
+                                                    "，估算" if not sampled else "")
                 bars.append({"label": day.strftime("%d"), "drop": int(drop),
                              "current": i == len(week) - 1, "tip": tip})
         return {"week_note": week_note, "metrics": metrics, "note": note, "bars": bars}
