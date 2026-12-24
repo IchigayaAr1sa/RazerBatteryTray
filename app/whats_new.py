@@ -80,6 +80,10 @@ def parse(text: str) -> Dict[str, List[Tuple[str, List[str]]]]:
                 out[version].append((section, []))
             bullet = m.group(1)
             continue
+        # 分隔线不是正文：2.0.4 曾因条目前面缺空行，把 ---- 粘在最后一条更新说明末尾。
+        if stripped and (set(stripped) == {"-"} or set(stripped) == {"="}) and len(stripped) >= 8:
+            flush_bullet()
+            continue
         if bullet is not None and stripped:
             # 折行的续行：接着上一条继续拼
             bullet += stripped
