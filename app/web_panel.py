@@ -547,23 +547,32 @@ class PanelService:
         main = "—"
         if r is not None and not r.off and r.charging:
             label = "Estimated full charge" if en else "预计充满"
-            main = "Charging" if en else "正在充电"
-            try:
-                charge = rt.estimate_charge(history, r)
-                if charge is not None and charge.reliable:
-                    if en:
-                        main = _format_remaining_en(charge.hours) + " to full"
-                        hint = _source_hint_en(charge)
-                    else:
-                        main = rt.format_remaining(charge.hours) + "后充满"
-                        hint = _clean_hint(rt.source_hint(charge))
-                    if not hint:
-                        hint = "estimated from the current charging rate" if en else "按本次充电速度推算"
-                else:
-                    muted = True
-            except Exception as exc:  # pragma: no cover
-                _log("估算充满时间失败: %r" % (exc,))
+            if r.level is not None and r.level >= 100:
+                label = "Charging status" if en else "充电状态"
+                main = "Fully charged" if en else "已充满"
+                hint = "Connected to power" if en else "已连接电源"
+            else:
+                # 刚插电时只有一两个采样点，尚不足以外推；明确显示正在估算，
+                # 不再把“正在充电”这个状态词放到“预计充满”的数值位置。
+                main = "Estimating…" if en else "正在估算…"
+                hint = ("Collecting charging readings. An estimate will appear shortly."
+                        if en else "正在采集充电数据，稍后显示预计时间。")
                 muted = True
+                try:
+                    charge = rt.estimate_charge(history, r)
+                    if charge is not None and charge.reliable:
+                        muted = False
+                        if en:
+                            main = _format_remaining_en(charge.hours) + " to full"
+                            hint = _source_hint_en(charge)
+                        else:
+                            main = rt.format_remaining(charge.hours) + "后充满"
+                            hint = _clean_hint(rt.source_hint(charge))
+                        if not hint:
+                            hint = "estimated from the current charging rate" if en else "按本次充电速度推算"
+                except Exception as exc:  # pragma: no cover
+                    _log("估算充满时间失败: %r" % (exc,))
+                    muted = True
         elif r is not None and not r.off:
             try:
                 est = rt.estimate_remaining(history, r, self.watcher.baseline(r.pid))
@@ -590,12 +599,12 @@ class PanelService:
         if en:
             if main.startswith("~"):
                 approx, rest = "~", main[1:].lstrip()
-            if main in ("—", "Not enough data", "Charging", "Device is off"):
+            if main in ("—", "Not enough data", "Estimating…", "Device is off"):
                 muted = True
         else:
             if main.startswith("约 "):
                 approx, rest = "约", main[2:]
-            if main in ("—", "数据不足", "正在充电", "设备已关闭"):
+            if main in ("—", "数据不足", "正在估算…", "设备已关闭"):
                 muted = True
         return {"label": label, "text": main, "approx": approx, "rest": rest,
                 "hint": hint, "muted": muted}

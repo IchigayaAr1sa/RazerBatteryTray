@@ -356,7 +356,8 @@
     display: grid;
     place-items: center;
   }
-  .gauge svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  /* 只定位圆环本身；读数区里的 .gauge-bolt 是 19px 小图标，不能被拉伸铺满整个表盘。 */
+  .gauge > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
   .gauge-track { fill: none; stroke: rgba(255, 255, 255, .075); stroke-width: 9; transition: stroke .3s ease; }
   .gauge-progress {
     --circ: 540.354;
