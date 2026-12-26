@@ -4,18 +4,22 @@ This file is part of the project's public documentation. It does not modify the 
 
 本文件是项目公开文档的一部分，不修改 [`LICENSE`](LICENSE) 中的 MIT 许可；它说明哪些材料并非本项目所能授权、涉及哪些第三方组件，以及我们对 Fork 和再分发出于善意的说明。这是工程层面的声明，不构成法律意见。
 
+**Project name / 项目名称.** **Voltpebble** is the current name of this project. **RazerBatteryTray** is its former name and a historical alias retained only where needed for compatibility with pre-2.1.0 installations and upgrade migration; references to the old name describe that history.
+
+**项目名称。** **Voltpebble** 是本项目当前名称。**RazerBatteryTray** 是原名，仅作为历史名称以及兼容 2.1.0 之前的旧安装、升级迁移所需的别名保留；文档中提及旧名时均指这段历史。
+
 ## 1. Hobby project, non-affiliation and scope / 业余爱好项目、非官方声明与支持范围
 
 **English.**
 
-- RazerBatteryTray is an **amateur, spare-time hobby project**. It is built and shared by an individual maintainer with help from volunteers; there is no company or staffed team behind it. It comes with **no SLA, no guaranteed support, no guaranteed response time and no promised roadmap dates**. It is shared in the hope that it may be useful; issues and pull requests are welcome but may be answered slowly or not at all.
+- Voltpebble is an **amateur, spare-time hobby project**. It is built and shared by an individual maintainer with help from volunteers; there is no company or staffed team behind it. It comes with **no SLA, no guaranteed support, no guaranteed response time and no promised roadmap dates**. It is shared in the hope that it may be useful; issues and pull requests are welcome but may be answered slowly or not at all.
 - It is an independent, unofficial utility. It is **not affiliated with, authorized, sponsored, endorsed by, or in any way officially connected with Razer Inc.** or any of its subsidiaries or affiliates. “Razer”, “DeathAdder”, “Viper”, “Synapse” and other product names, logos and marks are trademarks or registered trademarks of their respective owners. Third-party names are used only to identify compatible hardware and software and to give attribution. They do not imply endorsement, partnership or certification.
 - **Support scope today:** only battery and related data read from local **Razer Synapse 4** logs is supported, and the app is read-only. The primary tested device is Razer DeathAdder V4 Pro (product 190); Razer Viper V2 Pro (product 165) was recognized in earlier testing. Other Razer models are **best-effort only** and may not work if Synapse does not write compatible fields.
 - **Other brands are not supported.** Logitech, SteelSeries, Corsair, Microsoft, Keychron, generic HID and other non-Razer hardware have no implemented or verified adapter. The maintainer does not own such hardware. Nothing in this repository should be read as a claim of universal mouse or peripheral support. The public evidence collector in `tools/collect_battery_report.py` only gathers redacted clues for possible future community work; running it or filing a report does not make a device supported and carries no promise or ETA.
 
 **中文。**
 
-- RazerBatteryTray 是一个**利用业余时间开发和维护的个人爱好项目**，由个人维护者与志愿贡献者共同改进，背后没有公司或专职团队。项目**不提供 SLA、不保证支持、不保证回复时限，也不承诺路线图日期**。作者只是希望它可能对别人有用才分享出来；欢迎 Issue 和 Pull Request，但回复可能很慢，也可能没有精力处理。
+- Voltpebble 是一个**利用业余时间开发和维护的个人爱好项目**，由个人维护者与志愿贡献者共同改进，背后没有公司或专职团队。项目**不提供 SLA、不保证支持、不保证回复时限，也不承诺路线图日期**。作者只是希望它可能对别人有用才分享出来；欢迎 Issue 和 Pull Request，但回复可能很慢，也可能没有精力处理。
 - 本项目是独立、非官方的工具，与 Razer Inc. 及其子公司、关联公司**没有任何从属、授权、赞助、背书或官方联系**。“Razer”“DeathAdder”“Viper”“Synapse”等产品名称、标识和商标归各自权利人所有。第三方名称只用于说明兼容设备与来源归属，不代表认可、合作、认证或授权。
 - **目前的支持范围：** 仅支持读取本机 **Razer Synapse 4** 写入的日志中的电量及相关数据，且程序只读。主要测试设备是 Razer DeathAdder V4 Pro 炼狱蝰蛇 V4 专业版（产品 ID 190），Razer Viper V2 Pro 毒蝰 V2 专业版（产品 ID 165）在早期测试中可识别。其他雷蛇型号仅**尽力而为**，如果 Synapse 没有写入兼容字段就可能无法使用。
 - **其他品牌暂不支持。** Logitech（罗技）、SteelSeries（赛睿）、Corsair（海盗船）、Microsoft（微软）、Keychron、通用 HID 及其他非雷蛇硬件都没有已实现或经过验证的适配器，维护者也没有这些品牌的硬件。仓库中的任何内容都不应被理解为声称支持所有鼠标或外设。`tools/collect_battery_report.py` 只是为未来可能的社区协作收集脱敏线索的公开工具；运行它或提交报告不会让设备立刻获得支持，也不附带任何承诺或时间表。
@@ -40,14 +44,14 @@ This file is part of the project's public documentation. It does not modify the 
 
 **English.** We welcome forks and redistribution of the original code and documentation under the MIT License. If you fork or redistribute, please honor both the license and the project's attribution expectations:
 
-- Keep the original copyright notice and the MIT permission notice in copies or substantial portions of the software, as required by [`LICENSE`](LICENSE), and clearly identify the source as the [original RazerBatteryTray repository](https://github.com/IchigayaAr1sa/RazerBatteryTray).
+- Keep the original copyright notice and the MIT permission notice in copies or substantial portions of the software, as required by [`LICENSE`](LICENSE), and clearly identify the source as the [original Voltpebble repository](https://github.com/IchigayaAr1sa/Voltpebble) (formerly RazerBatteryTray).
 - Link back to the original repository from your project page or documentation so users can find the upstream project, and state clearly what you changed. Retain [`NOTICE.md`](NOTICE.md), [`THIRD_PARTY_NOTICES.md`](docs/open-source/THIRD_PARTY_NOTICES.md) and any third-party license texts that apply to what you distribute.
 - Do not imply that your fork, build, domain, download package or update feed is official, endorsed by, affiliated with or sponsored by the original project or Razer. Do not reuse the project's name or product art in a way that suggests official status. Use your own signing keys and your own update URL/public key; never reuse the maintainer's private signing keys or signed update channel. Forks are independent and the original maintainer is not responsible for modified builds.
 - The MIT License does not grant rights to third-party trademarks, logos, official product imagery or proprietary software. Review section 4 and 5 below and the licenses of any dependencies you add or upgrade.
 
 **中文。** 我们欢迎在 MIT 许可下 Fork、修改和再分发本项目的原创代码与文档。请在 Fork 或再分发时同时尊重许可证和项目的署名期待：
 
-- 按 [`LICENSE`](LICENSE) 的要求，在软件副本或重要部分中保留原始版权声明和 MIT 许可文本，并清楚标明来源为 [RazerBatteryTray 原仓库](https://github.com/IchigayaAr1sa/RazerBatteryTray)。
+- 按 [`LICENSE`](LICENSE) 的要求，在软件副本或重要部分中保留原始版权声明和 MIT 许可文本，并清楚标明来源为 [Voltpebble 原仓库](https://github.com/IchigayaAr1sa/Voltpebble)（原名 RazerBatteryTray）。
 - 请在项目主页或文档中链接回原仓库，方便用户找到上游项目，并说明你做了哪些修改。保留 [`NOTICE.md`](NOTICE.md)、[`THIRD_PARTY_NOTICES.md`](docs/open-source/THIRD_PARTY_NOTICES.md) 以及你所分发内容适用的第三方许可文本。
 - 不要暗示你的 Fork、构建、域名、下载包或更新源是官方的，也不要暗示获得原项目或 Razer 的认可、赞助或从属关系。不要以让人误以为官方的方式使用项目名称或产品图片。请使用**自己的签名密钥、自己的更新地址和公钥**，绝不复用维护者的签名私钥或签名更新通道。Fork 是独立项目，原维护者不对修改后的构建负责。
 - MIT 许可不授予第三方商标、标识、官方产品图片或专有软件的任何权利。请同时阅读下文第 4、5 节，以及你新增或升级依赖所适用的许可。

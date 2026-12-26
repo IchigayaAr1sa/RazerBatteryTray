@@ -4,7 +4,7 @@
 
 Please report security issues **privately**, not in a public issue with exploit details or secrets. Once the repository is public, use GitHub's **Report a vulnerability** (Security → Advisories → Privately report a vulnerability). If private reporting is unavailable, open a minimal public issue asking the maintainer for a private channel without disclosing details.
 
-Useful reports include the affected version (`RazerBatteryTray.exe --probe`), Windows version, impact, and reproduction steps. Never attach `keys\oss_access.json`, `keys\update_ed25519.key`, a GitHub token, or unredacted personal log data.
+Useful reports include the affected version (`Voltpebble.exe --probe`, or `RazerBatteryTray.exe --probe` on pre-2.1.0 installs), Windows version, impact, and reproduction steps. Never attach `keys\oss_access.json`, `keys\update_ed25519.key`, a GitHub token, or unredacted personal log data.
 
 ## Scope
 
@@ -21,4 +21,4 @@ Out of scope: vulnerabilities in Razer Synapse, Microsoft Edge WebView2, Windows
 
 ## Supported versions
 
-Security fixes target the latest published release line. The current public release is 2.0.0; older Tk-only builds are historical and only updated through the same signed channel.
+Security fixes target the latest published release line. The current source version is **2.1.0** (Voltpebble, formerly RazerBatteryTray); check GitHub Releases or the installed app for the latest published version. Older Tk-only builds and pre-rename installs are historical and only updated through the same signed channel.

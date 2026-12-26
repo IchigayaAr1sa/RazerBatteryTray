@@ -29,7 +29,7 @@ MANIFEST_FIELDS = ("version", "url", "sha256", "size", "notes", "published")
 # Ed25519 公钥（hex，32 字节）。由 tools_update_key.py 生成，把打印出来的值填这里。
 UPDATE_PUBKEY_HEX = "e09912f8abc786a57b2412cf451e871c38b8c9f73074580291924a314cc129f8"
 
-USER_AGENT = "RazerBatteryTray-updater/1.7.9"
+USER_AGENT = "Voltpebble-updater/2.1.0"
 
 
 # --------------------------------------------------------------------------
@@ -226,7 +226,7 @@ def download(manifest: dict, dest_dir: str = None, timeout: float = 120.0,
     if dest_dir is None:
         dest_dir = os.path.join(os.path.expanduser("~"), "Downloads")
     os.makedirs(dest_dir, exist_ok=True)
-    name = os.path.basename(urlparse(url).path) or "RazerBatteryTray-update.zip"
+    name = os.path.basename(urlparse(url).path) or "Voltpebble-update.zip"
     dest = os.path.join(dest_dir, name)
     tmp = dest + ".part"
     want_size = int(manifest.get("size") or 0)

@@ -1,6 +1,6 @@
 # Third-party notices
 
-RazerBatteryTray's original source code is licensed under the MIT License (see [`LICENSE`](../../LICENSE)). The components below are separate works by their respective authors and remain under their own licenses. This file is an inventory, not a replacement for the license texts shipped with each component.
+The original source code of Voltpebble (formerly RazerBatteryTray) is licensed under the MIT License (see [`LICENSE`](../../LICENSE)). The components below are separate works by their respective authors and remain under their own licenses. This file is an inventory, not a replacement for the license texts shipped with each component.
 
 ## Runtime dependencies
 

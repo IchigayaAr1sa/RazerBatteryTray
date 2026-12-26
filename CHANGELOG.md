@@ -31,6 +31,31 @@
 
 ---
 
+## [2.1.0] — 2026-12-26 · 品牌更名为 Voltpebble · 无损迁移与旧版更新桥
+
+RazerBatteryTray 这个名称与社区中多个雷蛇电量托盘项目高度重名，也不适合把 Razer 商标放在主品牌里。经用户选定，项目正式更名为 **Voltpebble**（Volt + Pebble，寓意停在任务栏里的一颗小电量卵石）。从本版起界面、关于页、exe、安装目录、自启项、构建产物与 GitHub 仓库统一使用 Voltpebble；中文副标题保留“非官方、读取雷蛇无线鼠标电量”的事实描述。仍只读、仍只支持 Razer Synapse 4 本地日志，与 Razer Inc. 无从属或背书关系。
+
+### 改进（品牌与身份）
+
+* 主程序 `APP_NAME=Voltpebble`、窗口/托盘标题、通知、设备面板 ARIA/页脚/关于、User-Agent、更新器名称、安装/卸载/静默启动脚本和 PyInstaller 可执行文件全部更名为 Voltpebble。版本升至 **2.1.0**，包含 2.0.5 的设置中心精简、图标状态色与充电显示修复。
+* 安装/数据目录改为 `%LOCALAPPDATA%\Voltpebble`，入口 `Voltpebble.exe`；安装包/发行目录改为 `Voltpebble-2.1.0.zip` / `Voltpebble-2.1.0`；新环境变量 `VOLTPEBBLE_DATA` / `VOLTPEBBLE_HOME`，旧的 `RAZER_TRAY_DATA` / `RAZER_TRAY_HOME` 仍兼容。旧自启项 `RazerBatteryTray` / `RazerBatteryTray.vbs` 在安装或首次启动时停用并切到 `Voltpebble`；若用户曾明确关闭自启（标记 `0`），保持关闭。卸载脚本能识别并清理新旧两个身份，只有用户明确选择删除数据时才同时移除旧数据备份。
+* 为兼容旧版保留的**内部文件名**：配置/历史/用量/学习基准在全新 Voltpebble 目录中仍叫 `razer_tray_config.json`、`battery_history_<pid>.json`、`usage_<pid>.json`、`razer_tray_rates.json`、`razer_tray.log` 等。这些不是产品品牌，保留可让旧配置模式、历史与回滚工具原样读取。公开项目地址改为 https://github.com/IchigayaAr1sa/Voltpebble ，贡献证据工具同步更名。
+
+### 修复 / 兼容
+
+* **旧设置与历史无损迁移。** 冻结版首次在无环境覆盖的正常路径启动时，如果 `%LOCALAPPDATA%\Voltpebble` 尚无迁移标记，则从旧目录挑选白名单数据复制：配置、全部 `battery_history_*.json`、`usage_*.json`、学习基准、事件/自启标记、日志与 `assets` 缓存图。不复制旧 exe、`_internal`、更新临时标记；逐文件原子写入，新目录已有的文件绝不覆盖；完成后写 `.voltpebble_data_migrated`。只复制不移动/删除，旧目录是回滚备份。源码模式仍优先脚本目录老数据或用显式环境目录，不自动迁移真实用户目录。
+* **2.0.5 及更早安装能自动升级到新名字。** 旧自更新器硬编码在 ZIP 中寻找 `RazerBatteryTray.exe`，而且旧配置持久化了 OSS 清单地址。为不中断旧客户端：继续使用同一 OSS 签名清单 URL/公钥；`Voltpebble-2.1.0.zip` 在**压缩包内**额外带一份旧名 `RazerBatteryTray.exe`，内容与新的 `Voltpebble.exe` 完全相同，外层的真实发行目录/安装脚本只有新名。旧更新器验签、预检旧名副本、替换旧目录的 exe+`_internal` 并重启后，新二进制先按旧协议写 `started.flag`，让旧替换脚本确认成功；随后把自身与运行库复制到规范目录 `%LOCALAPPDATA%\Voltpebble\Voltpebble.exe`、迁移数据、停用旧自启并拉起新路径；最后退出旧路径进程。若搬迁失败则留在可用位置继续运行并在日志中说明，不破坏旧安装。新更新器只认 `Voltpebble.exe`，不再依赖旧名副本，但桥接副本保留以覆盖尚未升级的旧客户端。
+* **回滚边界：** 旧目录保留为更新前数据快照，升级后的新历史写入新目录；若要回滚到 2.0.5，需要重装旧包并从新目录复制回迁移后的数据（或接受旧快照时间点）。Windows 通知区固定图标按 exe 路径/本地化提示识别，改名可能要求重新固定一次；Synapse、鼠标设置和历史记录本体不受影响。
+
+### 验证摘要
+
+* 迁移单测：旧目录放配置（含自定义强调色/状态色/语言/显式关闭自启）、两只设备历史、用量、学习基准、缓存图和 runtime 杂项；新目录恰好复制白名单10文件，内容一致，配置/标记保留，runtime 未复制；重跑不覆盖新目录已有文件，旧备份未动。
+* 跨名自动更新实机级验证：把真实安装的 2.0.5 复制到隔离 `%LOCALAPPDATA%`，配置指向本地签名测试清单，运行旧版真实 `--update-now`。旧验签下载→旧 `stage/probe_staged` 选中 `RazerBatteryTray.exe` 兼容副本（`probe 2.1.0`）→旧 PowerShell applier 备份/替换/重启（日志更新完成）→新二进制写旧 `started.flag` 并搬到 `%LOCALAPPDATA%\Voltpebble\Voltpebble.exe`→新路径进程启动并读取迁移配置/历史。隔离测试确认复制后的 exe 哈希=最终构建、runtime/历史/设置/自启标记保留、旧目录仍在、旧 applier 最终报告更新完成；测试子进程与下载物随后清理。
+* 本机最终安装验证：`tools_install.py 2.1.0` 安装到 `%LOCALAPPDATA%\Voltpebble`，`--probe` → `probe 2.1.0`；Run 项值为新 exe、旧 Run/VBS 已停用、新 `Voltpebble.vbs` 就位。实机 WebView2 面板截图页脚 `Voltpebble 2.1.0`，真实显示充电82%且保留迁移后的历史曲线。迁移实现仅在冻结用户程序启用（避免开发/打包工具 import 时提前接触旧数据）；本机开发过程中曾因早期构建工具 import 触发提前复制，已停止进程合并旧备份中迁移窗口的4条充电记录并验证连续，最终冻结版安装/跨名桥均在旧进程停止后复制。旧目录保留为回滚快照，日志/用量/学习数据一致，历史按既有1000点上限滚动。
+* 公开回读、最终构建与安装哈希见交接文档第24节。
+
+---
+
 ## [2.0.5] — 2026-12-25 · 设置中心精简与专业文案 · 跟随图标状态色 · 充电显示修复
 
 包含 2.0.4 之后积累的用户体验批次（设置中心重构与中英文案重写）以及两项实机确认的显示缺陷修复：任务栏「跟随电量图标」未响应偏低/告急色、充电时大号闪电叠住电量数字。只改界面、文案、图标着色与展示口径；历史数据、阈值、主题数值、设置含义、更新签名机制均未变。

@@ -17,7 +17,7 @@ def normalize_language(value) -> str:
 
 
 _ZH_CN = {
-    "app_title": "雷蛇无线鼠标电量",
+    "app_title": "Voltpebble · 雷蛇无线鼠标电量",
 
     # Tray menu labels
     "menu.open_panel": "打开设备面板",
@@ -145,7 +145,7 @@ _ZH_CN = {
 }
 
 _EN_US = {
-    "app_title": "Razer Wireless Mouse Battery",
+    "app_title": "Voltpebble · Razer Wireless Mouse Battery",
 
     # Tray menu labels
     "menu.open_panel": "Open device panel",

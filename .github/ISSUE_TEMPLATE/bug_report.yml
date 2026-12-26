@@ -10,9 +10,9 @@ body:
   - type: input
     id: version
     attributes:
-      label: RazerBatteryTray version
-      description: Output of `RazerBatteryTray.exe --probe` or the footer of the device panel.
-      placeholder: "2.0.0"
+      label: Voltpebble version
+      description: Output of `Voltpebble.exe --probe` or the version shown in the app.
+      placeholder: "2.1.0"
     validations:
       required: true
   - type: input
@@ -54,7 +54,7 @@ body:
     id: diagnostics
     attributes:
       label: Redacted diagnostics (optional)
-      description: Relevant lines from `%LOCALAPPDATA%\RazerBatteryTray\razer_tray.log` or `update.log`, with usernames, profile names and serials removed.
+      description: Relevant lines from `%LOCALAPPDATA%\Voltpebble\razer_tray.log` or `update.log`, with usernames, profile names and serials removed.
       render: text
   - type: checkboxes
     id: checklist

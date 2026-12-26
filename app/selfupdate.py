@@ -21,8 +21,9 @@ import tempfile
 import time
 import zipfile
 
-EXE_NAME = "RazerBatteryTray.exe"
-STAGE_DIR_NAME = "RazerBatteryTrayUpdate"
+EXE_NAME = "Voltpebble.exe"
+LEGACY_EXE_NAME = "RazerBatteryTray.exe"   # 仅用于读取旧兼容包/过渡版本
+STAGE_DIR_NAME = "VoltpebbleUpdate"
 
 
 def stage(zip_path: str, stage_dir: str | None = None) -> dict:

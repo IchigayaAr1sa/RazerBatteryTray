@@ -1,4 +1,4 @@
-/* RazerBatteryTray · WebView2 面板前端（2.0.0）
+/* Voltpebble · WebView2 面板前端（2.0.0，原名 RazerBatteryTray）
  * 数据由 web_panel.py 的 get_state() 每 1.5 秒提供；这里只负责显示与把原有操作转给后端。
  * 没有网络请求、没有本地存储，所有交互都在本机 WebView2 里完成。 */
 (function () {
@@ -169,7 +169,7 @@
   function applyDevice(device, state) {
     $("deviceName").textContent = device.name || t("device.fallback");
     $("deviceSub").textContent = device.subtitle || t("device.fallback");
-    $("footVer").textContent = "RazerBatteryTray " + (state.version || "");
+    $("footVer").textContent = "Voltpebble " + (state.version || "");
     $("footSource").textContent = state.footer || t("foot.source");
     $("footSource").title = state.source_file || "";
   }
@@ -929,11 +929,11 @@
   function paintAbout(st) {
     const a = st.about || {};
     const author = a.author || "IchigayaAr1sa";
-    $("aboutName").textContent = a.name || "RazerBatteryTray";
+    $("aboutName").textContent = a.name || "Voltpebble";
     $("aboutVersion").textContent = a.version || "";
     $("aboutAuthor").textContent = author;
     $("aboutLicense").textContent = a.license || "MIT";
-    $("btnGithub").setAttribute("aria-label", isEn() ? "View " + (a.name || "RazerBatteryTray") + " by " + author + " on GitHub" : "在 GitHub 上查看 " + (a.name || "RazerBatteryTray") + " 项目（作者 " + author + "）");
+    $("btnGithub").setAttribute("aria-label", isEn() ? "View " + (a.name || "Voltpebble") + " by " + author + " on GitHub" : "在 GitHub 上查看 " + (a.name || "Voltpebble") + " 项目（作者 " + author + "）");
   }
   function paintAll(st) {
     paintSettings(); paintGeneral(st); paintLanguage(st); paintAbout(st); paintChrome(st);

@@ -1,11 +1,11 @@
-# Contributing to RazerBatteryTray
+# Contributing to Voltpebble
 
-Thanks for helping! The project is currently Windows/Python and Razer-only; multi-brand contributions are welcome, but must be honest about what was tested. See [`docs/open-source/ROADMAP.md`](../docs/open-source/ROADMAP.md).
+Thanks for helping! Voltpebble (formerly RazerBatteryTray) is currently Windows/Python and Razer-only; multi-brand contributions are welcome, but must be honest about what was tested. See [`docs/open-source/ROADMAP.md`](../docs/open-source/ROADMAP.md).
 
 ## Ground rules
 
 - Be respectful and constructive. Assume good faith; discuss ideas with data.
-- **Never commit** API keys, OSS credentials, signing private keys, GitHub tokens, unredacted Synapse logs, device serial numbers, real names of other people, or personal PC/user paths. Use `RAZER_TRAY_DATA=<temp dir>` for test data.
+- **Never commit** API keys, OSS credentials, signing private keys, GitHub tokens, unredacted Synapse logs, device serial numbers, real names of other people, or personal PC/user paths. Use `VOLTPEBBLE_DATA=<temp dir>` for test data; the legacy `RAZER_TRAY_DATA` variable is still recognized for compatibility.
 - Only submit code/assets you have the right to contribute. Do not paste decompiled or proprietary vendor code, official product renders you do not own, or third-party binaries. Contributions are accepted under the repository's MIT License; third-party marks/assets are excluded as described in [`NOTICE.md`](../NOTICE.md).
 
 ## Development setup
@@ -16,7 +16,7 @@ py -3 app\razer_tray.py --probe
 py -3 app\razer_tray.py --once      # needs Razer Synapse 4 logs; add --devices to inspect
 ```
 
-The app stores runtime data in `%LOCALAPPDATA%\RazerBatteryTray`. Set `RAZER_TRAY_DATA` to a temporary folder to isolate a test. For UI work, the WebView2 panel is `app\web\`; its host is `app\web_panel.py`; the legacy Tk fallback is `app\device_panel.py`.
+The app stores runtime data in `%LOCALAPPDATA%\Voltpebble`. Set `VOLTPEBBLE_DATA` to a temporary folder to isolate a test. For UI work, the WebView2 panel is `app\web\`; its host is `app\web_panel.py`; the legacy Tk fallback is `app\device_panel.py`.
 
 Build a release package (without uploading):
 

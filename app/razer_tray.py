@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Razer 鼠标电量托盘 / Razer Mouse Battery Tray
-============================================
+Voltpebble · 雷蛇无线鼠标电量托盘（原名 RazerBatteryTray）
+==========================================================
 
 用途：把雷蛇无线鼠标（如 DeathAdder V4 Pro / 炼狱蝰蛇 V4 专业版）的实时电量
       常驻显示在 Windows 任务栏通知区域（状态栏托盘）。
@@ -39,6 +39,7 @@ import ctypes.wintypes          # 下面的结构体在模块级定义，显式�
 import json
 import os
 import re
+import shutil
 import sys
 import time
 import threading
@@ -59,7 +60,7 @@ except ImportError as exc:  # pragma: no cover
     _msg = ("缺少依赖：%s\n\n请先执行：\n    py -3 -m pip install pystray pillow" % exc.name)
     sys.stderr.write(_msg + "\n")
     try:  # pythonw 启动时没有控制台，用弹窗提示
-        ctypes.windll.user32.MessageBoxW(None, _msg, "雷蛇鼠标电量托盘", 0x10)
+        ctypes.windll.user32.MessageBoxW(None, _msg, "Voltpebble", 0x10)
     except Exception:
         pass
     raise SystemExit(1)
@@ -68,9 +69,14 @@ except ImportError as exc:  # pragma: no cover
 # 常量
 # --------------------------------------------------------------------------- #
 
-APP_NAME = "RazerBatteryTray"
-APP_TITLE = "雷蛇无线鼠标电量"
-APP_VERSION = "2.0.5"
+APP_NAME = "Voltpebble"
+LEGACY_APP_NAME = "RazerBatteryTray"   # 2.0.5 及以前的安装名/自启项/旧更新桥接
+EXE_NAME = APP_NAME + ".exe"
+LEGACY_EXE_NAME = LEGACY_APP_NAME + ".exe"
+APP_TITLE = "Voltpebble · 雷蛇无线鼠标电量"
+APP_VERSION = "2.1.0"
+DATA_MIGRATION_MARKER = ".voltpebble_data_migrated"
+_MIGRATION = {"copied": 0, "from": "", "marker": ""}
 CHANGELOG_NAME = "CHANGELOG.md"          # 更新日志（长期维护用，随发行包一起发）
 CHANGELOG_TXT = "更新日志.txt"            # 中文简版更新日志（只列改动，菜单优先打开它）
 SCRIPT_PATH = os.path.abspath(__file__)
@@ -99,14 +105,89 @@ def _writable(path: str) -> bool:
         return False
 
 
+def _copy_file_atomic(src: str, dst: str) -> bool:
+    tmp = dst + ".migrating"
+    try:
+        shutil.copy2(src, tmp)
+        os.replace(tmp, dst)
+        return True
+    except OSError:
+        try:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+        except OSError:
+            pass
+        return False
+
+
+def _migrate_legacy_data(target: str) -> int:
+    """2.0.5(旧名) → 2.1.0：把旧目录里的用户数据复制到 Voltpebble 新目录。
+
+    只复制白名单里的数据（配置、各设备历史、统计、学习基准、自启选择、缓存图），
+    不复制旧 exe/_internal/脚本，也不移动或删除旧目录，保留它作为回滚备份。
+    新目录已有的同名文件绝不覆盖；完成后写标记，之后不再重复。
+    """
+    marker = os.path.join(target, DATA_MIGRATION_MARKER)
+    _MIGRATION.update(copied=0, **{"from": ""}, marker=marker)
+    if os.path.exists(marker):
+        return 0
+    old = os.path.join(LOCALAPPDATA, LEGACY_APP_NAME)
+    if os.path.normcase(os.path.abspath(old)) == os.path.normcase(os.path.abspath(target)):
+        return 0
+    copied = 0
+    if os.path.isdir(old):
+        _MIGRATION["from"] = old
+        exact = ("razer_tray_config.json", "razer_tray_rates.json",
+                 ".razer_tray_autostart", ".razer_tray_promoted", "razer_tray.log")
+        try:
+            names = os.listdir(old)
+        except OSError:
+            names = []
+        for name in names:
+            if not os.path.isfile(os.path.join(old, name)):
+                continue
+            wanted = name in exact
+            if name.startswith("battery_history_") and name.endswith(".json"):
+                wanted = True
+            if name.startswith("usage_") and name.endswith(".json"):
+                wanted = True
+            if not wanted:
+                continue
+            dst = os.path.join(target, name)
+            if not os.path.exists(dst) and _copy_file_atomic(os.path.join(old, name), dst):
+                copied += 1
+        old_assets = os.path.join(old, "assets")
+        if os.path.isdir(old_assets):
+            new_assets = os.path.join(target, "assets")
+            try:
+                os.makedirs(new_assets, exist_ok=True)
+                for name in os.listdir(old_assets):
+                    if not name.lower().endswith((".png", ".ico", ".jpg", ".jpeg", ".webp")):
+                        continue
+                    src = os.path.join(old_assets, name)
+                    dst = os.path.join(new_assets, name)
+                    if os.path.isfile(src) and not os.path.exists(dst) and _copy_file_atomic(src, dst):
+                        copied += 1
+            except OSError:
+                pass
+    try:
+        with open(marker, "w", encoding="utf-8", newline="\n") as fh:
+            json.dump({"from": old, "to": target, "copied": copied,
+                       "at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}, fh, ensure_ascii=False)
+    except OSError:
+        pass
+    _MIGRATION["copied"] = copied
+    return copied
+
+
 def _pick_data_dir() -> str:
     """数据目录（电量历史 / 配置 / 运行日志）。
 
-    * 环境变量 RAZER_TRAY_DATA 优先（测试、便携安装）；
-    * 脚本目录里已经有老数据就继续用（从旧版本升级不丢历史曲线）；
-    * 否则用 %LOCALAPPDATA%\\RazerBatteryTray —— 解压到只读目录（如 Program Files）也能跑。
+    * 环境变量 VOLTPEBBLE_DATA（兼容旧 RAZER_TRAY_DATA）优先，测试/便携不自动迁移；
+    * 脚本目录里已经有老数据就继续用（源码调试不丢历史曲线）；
+    * 否则用 %LOCALAPPDATA%\\Voltpebble；首次从旧目录复制用户数据，不删旧备份。
     """
-    env = os.environ.get("RAZER_TRAY_DATA")
+    env = os.environ.get("VOLTPEBBLE_DATA") or os.environ.get("RAZER_TRAY_DATA")
     if env:
         try:
             os.makedirs(env, exist_ok=True)
@@ -118,12 +199,21 @@ def _pick_data_dir() -> str:
     if (not FROZEN and _writable(SCRIPT_DIR)
             and any(os.path.exists(os.path.join(SCRIPT_DIR, n)) for n in legacy)):
         return SCRIPT_DIR
-    target = os.path.join(LOCALAPPDATA, "RazerBatteryTray")
+    target = os.path.join(LOCALAPPDATA, APP_NAME)
     try:
         os.makedirs(target, exist_ok=True)
     except OSError:
         return SCRIPT_DIR
-    return target if _writable(target) else SCRIPT_DIR
+    if not _writable(target):
+        return SCRIPT_DIR
+    # 只有冻结的用户程序才迁移真实 LocalAppData；源码调试/打包工具 import 本模块时
+    # 不应该动用户旧目录（否则开发机上提前复制会与仍在运行的旧版产生写入时间差）。
+    if FROZEN:
+        try:
+            _migrate_legacy_data(target)
+        except Exception:
+            pass
+    return target
 
 
 DATA_DIR = _pick_data_dir()
@@ -2642,6 +2732,100 @@ def set_autostart(enabled: bool) -> None:
                 pass
 
 
+def _retire_legacy_identity() -> list:
+    """改名为 Voltpebble 后，移除旧 RazerBatteryTray 的 Run 项与启动文件夹入口。
+
+    只清理名称/路径明确属于旧版我们的条目；不碰用户数据目录，也不碰其他程序。
+    """
+    removed = []
+    if not FROZEN or os.environ.get("VOLTPEBBLE_TEST_SKIP_REGISTRY"):
+        return removed
+    import winreg
+    legacy_l = LEGACY_APP_NAME.lower()
+    old_dir = os.path.join(LOCALAPPDATA, LEGACY_APP_NAME).lower()
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0,
+                            winreg.KEY_READ | winreg.KEY_SET_VALUE) as key:
+            try:
+                value, _typ = winreg.QueryValueEx(key, LEGACY_APP_NAME)
+                text = str(value).lower()
+                if old_dir in text or legacy_l in text or "razer_tray.py" in text:
+                    winreg.DeleteValue(key, LEGACY_APP_NAME)
+                    removed.append("run")
+            except OSError:
+                pass
+    except OSError:
+        pass
+    for sub in (RUN_KEY + r"\LenovoDisabled", STARTUP_APPROVED_KEY,
+                STARTUP_APPROVED_FOLDER_KEY):
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, sub, 0,
+                                winreg.KEY_SET_VALUE) as key:
+                winreg.DeleteValue(key, LEGACY_APP_NAME)
+                removed.append(sub.rsplit("\\", 1)[-1])
+        except OSError:
+            pass
+    old_vbs = os.path.join(STARTUP_DIR, LEGACY_APP_NAME + ".vbs")
+    try:
+        if os.path.isfile(old_vbs):
+            os.remove(old_vbs)
+            removed.append("startup-vbs")
+    except OSError:
+        pass
+    if removed:
+        log("更名迁移: 已停用旧版自启入口 (%s)" % ", ".join(removed))
+    return removed
+
+
+def _relocate_legacy_install_if_needed() -> bool:
+    """旧版自更新到 2.1.0 的过渡：新代码此时仍以旧 exe 名运行在旧安装目录。
+
+    把新的 exe + _internal 复制到 %LOCALAPPDATA%\\Voltpebble\\Voltpebble.exe，
+    清掉旧自启项，启动规范位置的新进程后本进程退出。旧更新脚本已先看到
+    started.flag（由 _write_started_marker 写到旧 exe 旁），所以会判定更新成功。
+    只处理仍叫 RazerBatteryTray.exe 的冻结进程；源码运行/便携运行绝不搬动。
+    """
+    if not FROZEN or os.environ.get("VOLTPEBBLE_NO_RELOCATE"):
+        return False
+    src_exe = os.path.abspath(sys.executable)
+    if os.path.basename(src_exe).lower() != LEGACY_EXE_NAME.lower():
+        return False
+    src_dir = os.path.dirname(src_exe)
+    target_dir = os.path.join(LOCALAPPDATA, APP_NAME)
+    if os.path.normcase(src_dir) == os.path.normcase(os.path.abspath(target_dir)):
+        return False
+    target_exe = os.path.join(target_dir, EXE_NAME)
+    try:
+        os.makedirs(target_dir, exist_ok=True)
+        tmp = target_exe + ".relocating"
+        shutil.copy2(src_exe, tmp)
+        os.replace(tmp, target_exe)
+        src_internal = os.path.join(src_dir, "_internal")
+        if os.path.isdir(src_internal):
+            shutil.copytree(src_internal, os.path.join(target_dir, "_internal"),
+                            dirs_exist_ok=True)
+        for name in ("更新日志.txt", "CHANGELOG.md", "README.md", "先读我.txt"):
+            src = os.path.join(src_dir, name)
+            if os.path.isfile(src):
+                _copy_file_atomic(src, os.path.join(target_dir, name))
+        src_assets = os.path.join(src_dir, "assets")
+        if os.path.isdir(src_assets):
+            shutil.copytree(src_assets, os.path.join(target_dir, "assets"),
+                            dirs_exist_ok=True)
+        _retire_legacy_identity()
+        import subprocess
+        flags = (getattr(subprocess, "DETACHED_PROCESS", 0)
+                 | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+        subprocess.Popen([target_exe], cwd=target_dir, creationflags=flags,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, close_fds=True)
+        log("更名迁移: 新程序已安装到 %s，准备退出旧路径进程" % target_dir)
+        return True
+    except Exception as exc:
+        log("更名迁移: 搬到新目录失败，将继续从当前位置运行: %r" % (exc,))
+        return False
+
+
 # --------------------------------------------------------------------------- #
 # 备用自启方式：「启动」文件夹里放一个 .cmd
 # --------------------------------------------------------------------------- #
@@ -2673,7 +2857,7 @@ def write_startup_cmd() -> bool:
             run = '"""%s"" ""%s"""' % (pys, SCRIPT_PATH)
         paths = ", ".join('"%s"' % t for t in targets)
         lines = [
-            "' Razer Mouse Battery Tray - auto start"
+            "' Voltpebble - auto start"
             " (generated by the program; delete this file to disable)",
             "Option Explicit",
             "Dim fso, sh, p, missing",
@@ -4298,6 +4482,7 @@ def main() -> int:
     if "--enable-autostart" in argv:
         # 安装脚本用它把自启确实配上（安装 = 明确要用，所以这里把标记写回 '1'）
         _set_autostart_marker("1")
+        _retire_legacy_identity()
         _enable_autostart("安装/命令行：--enable-autostart")
         print("开机自启命令: %s" % autostart_command())
         print("「启动」文件夹入口: %s（存在=%s）"
@@ -4358,7 +4543,10 @@ def main() -> int:
         print("近 14 天合计 %.2f 小时；空闲 %d 秒以上不计时" % (total, int(USAGE_IDLE_LIMIT_S)))
         return 0
 
-    _write_started_marker()       # 让更新脚本能确认这次真起来了
+    _write_started_marker()       # 让更新脚本能确认这次真起来了（旧更新器下写到旧 exe 旁）
+    if not argv and _relocate_legacy_install_if_needed():
+        return 0                  # 旧版自更新过渡进程：规范位置的新进程已拉起
+    _retire_legacy_identity()     # 正常/安装运行：停用旧名自启入口（保留旧数据备份）
     _migrate_legacy_history()     # 老版本的单文件历史 → 按设备分文件（所有模式都先做）
 
     if "--devices" in argv:
@@ -4508,6 +4696,8 @@ def main() -> int:
     apply_icon_options(cfg)
     devices = log_devices(force=True)
     log("数据目录: %s" % DATA_DIR)
+    if _MIGRATION.get("copied"):
+        log("更名迁移: 已从旧目录复制 %d 个数据文件，旧目录保留为备份" % _MIGRATION["copied"])
     log("发现 %d 只雷蛇设备: %s" % (
         len(devices),
         "; ".join("%s(id=%s)" % (d["name"], d["pid"]) for d in devices) or "无"))

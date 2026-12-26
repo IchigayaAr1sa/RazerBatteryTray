@@ -1,7 +1,7 @@
-' ============================================================
-'  Razer Mouse Battery Tray - silent launcher (no console)
+﻿' ============================================================
+'  Voltpebble - silent launcher (no console)
 '  Double-click this file to start the tray program.
-'  Uses RazerBatteryTray.exe when it sits next to this file
+'  Uses Voltpebble.exe when it sits next to this file
 '  (no Python needed), otherwise falls back to razer_tray.py.
 ' ============================================================
 Option Explicit
@@ -11,7 +11,7 @@ Set fso = CreateObject("Scripting.FileSystemObject")
 Set sh  = CreateObject("WScript.Shell")
 
 base = fso.GetParentFolderName(WScript.ScriptFullName)
-app  = base & "\RazerBatteryTray.exe"
+app  = base & "\Voltpebble.exe"
 
 ' 1) packaged exe (the install created by 安装.cmd has this one)
 If fso.FileExists(app) Then
@@ -22,7 +22,7 @@ End If
 script = base & "\razer_tray.py"
 
 If Not fso.FileExists(script) Then
-    MsgBox "Neither RazerBatteryTray.exe nor razer_tray.py was found next to this launcher:" & vbCrLf & base, 16, "Razer Battery Tray"
+    MsgBox "Neither Voltpebble.exe nor razer_tray.py was found next to this launcher:" & vbCrLf & base, 16, "Voltpebble"
     WScript.Quit 1
 End If
 
@@ -58,5 +58,5 @@ On Error Resume Next
 sh.Run "pythonw.exe """ & script & """", 0, False
 If Err.Number = 0 Then WScript.Quit 0
 
-MsgBox "Python 3 was not found. Please install Python 3 and tick ""Add python.exe to PATH"".", 16, "Razer Battery Tray"
+MsgBox "Python 3 was not found. Please install Python 3 and tick ""Add python.exe to PATH"".", 16, "Voltpebble"
 WScript.Quit 1

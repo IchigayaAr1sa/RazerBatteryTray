@@ -101,7 +101,7 @@ def run(cmd: list) -> None:
 
 def build_all() -> None:
     print("[1/4] 构建 exe …")
-    run([sys.executable, "-m", "PyInstaller", os.path.join("app", "RazerBatteryTray.spec"),
+    run([sys.executable, "-m", "PyInstaller", os.path.join("app", "Voltpebble.spec"),
          "--noconfirm", "--clean"])
     print("[2/4] 打发行包 …")
     run([sys.executable, os.path.join("tools", "build_release.py")])
@@ -122,7 +122,7 @@ def main() -> int:
         sys.path.insert(0, BASE_DIR)
         import razer_tray
         version = razer_tray.APP_VERSION
-    zip_path = args.zip or os.path.join(BASE_DIR, "dist", "RazerBatteryTray-%s.zip" % version)
+    zip_path = args.zip or os.path.join(BASE_DIR, "dist", "Voltpebble-%s.zip" % version)
 
     if args.build:
         build_all()

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Build the installer step for tools_release.cmd.
+"""Build the installer step for tools_release.cmd (Voltpebble).
 
 Why this file exists: cmd.exe batch files that name 安装.cmd directly break
 when the console code page is 65001 (the GBK bytes of the name turn into
@@ -21,7 +21,7 @@ def main() -> int:
         m = re.search(r'^APP_VERSION\s*=\s*"([^"]+)"',
                       open(os.path.join(root, "app", "razer_tray.py"), encoding="utf-8").read(), re.M)
         ver = m.group(1) if m else ""
-    d = os.path.join(root, "dist", "RazerBatteryTray-%s" % ver)
+    d = os.path.join(root, "dist", "Voltpebble-%s" % ver)
     cands = glob.glob(os.path.join(d, "*.cmd"))
     inst = [c for c in cands
             if "autostart" in open(c, encoding="utf-8", errors="replace").read()]

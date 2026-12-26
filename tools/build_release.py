@@ -2,16 +2,16 @@
 """打一个"解压即可安装"的发行包。
 
 用法（在仓库根执行）：
-    py -3 tools/build_release.py                # 打 dist/RazerBatteryTray-<版本>.zip
+    py -3 tools/build_release.py                # 打 dist/Voltpebble-<版本>.zip
     py -3 tools/build_release.py --out D:\\tmp   # 换个输出目录
     py -3 tools/build_release.py --no-zip       # 只准备目录，不压缩
 
 产物：
-    dist/RazerBatteryTray-<版本>/          解压出来就能用的目录
-    dist/RazerBatteryTray-<版本>.zip       发给别人 / 备份
+    dist/Voltpebble-<版本>/          解压出来就能用的目录
+    dist/Voltpebble-<版本>.zip       发给别人 / 备份
 
-压缩包里第一层就是 RazerBatteryTray-<版本>/ 文件夹，解压后双击
-「安装.cmd」即可（会把程序复制到 %LOCALAPPDATA%\\RazerBatteryTray 并设置开机自启）。
+压缩包里第一层就是 Voltpebble-<版本>/ 文件夹，解压后双击
+「安装.cmd」即可（会把程序复制到 %LOCALAPPDATA%\\Voltpebble 并设置开机自启）。
 """
 import argparse
 import os
@@ -81,11 +81,10 @@ def copy_text_crlf(src: str, dst: str) -> None:
         fh.write(data)
 
 
-# PyInstaller 打出来的免 Python 文件夹版（onedir）：dist\RazerBatteryTray\RazerBatteryTray.exe
-# 旁边还有 _internal\（Python 运行时与依赖）。老的单文件版 dist\RazerBatteryTray.exe
-# 仍然兼容：有它就打它，没有就打文件夹版。
-EXE = os.path.join(ROOT, "dist", "RazerBatteryTray", "RazerBatteryTray.exe")
-LEGACY_EXE = os.path.join(ROOT, "dist", "RazerBatteryTray.exe")
+# PyInstaller 打出来的免 Python 文件夹版（onedir）：dist\Voltpebble\Voltpebble.exe
+# 旁边还有 _internal\（Python 运行时与依赖）。安装脚本/自动更新只使用文件夹版。
+# ZIP 额外带一份旧名 RazerBatteryTray.exe 的新二进制副本，专供 2.0.5 及以前的自更新器过渡。
+EXE = os.path.join(ROOT, "dist", "Voltpebble", "Voltpebble.exe")
 # 调试/逆向用的脚本不进发行包，但列出来免得以后忘了它们的存在
 DEV_FILES = ("dev/diagnostics/probe_battery.py", "dev/diagnostics/probe_rate.py",
              "dev/diagnostics/probe_rate_raw.py", "dev/diagnostics/hid_caps.py",
@@ -99,7 +98,7 @@ DEV_FILES = ("dev/diagnostics/probe_battery.py", "dev/diagnostics/probe_rate.py"
 
 def build(out_dir: str, make_zip: bool = True) -> str:
     version = rt.APP_VERSION
-    folder = "RazerBatteryTray-%s" % version
+    folder = "Voltpebble-%s" % version
     staging = os.path.join(out_dir, folder)
     if os.path.exists(staging):
         try:
@@ -140,11 +139,11 @@ def build(out_dir: str, make_zip: bool = True) -> str:
         shutil.copytree(web_src, os.path.join(staging, "web"), dirs_exist_ok=True)
         copied.append("web/")
 
-    bundled_exe = os.path.exists(EXE) or os.path.exists(LEGACY_EXE)
+    bundled_exe = os.path.exists(EXE)
     if bundled_exe:
-        exe_path = EXE if os.path.exists(EXE) else LEGACY_EXE
-        shutil.copy2(exe_path, os.path.join(staging, "RazerBatteryTray.exe"))
-        copied.append("RazerBatteryTray.exe")
+        exe_path = EXE
+        shutil.copy2(exe_path, os.path.join(staging, "Voltpebble.exe"))
+        copied.append("Voltpebble.exe")
         internal_src = os.path.join(os.path.dirname(exe_path), "_internal")
         if os.path.isdir(internal_src):
             shutil.copytree(internal_src, os.path.join(staging, "_internal"),
@@ -154,23 +153,25 @@ def build(out_dir: str, make_zip: bool = True) -> str:
     readme = os.path.join(staging, "先读我.txt")
     with open(readme, "w", encoding="utf-8", newline="\r\n") as fh:
         fh.write(
-            "雷蛇电量托盘 Razer Battery Tray %s\n"
+            "Voltpebble 电量托盘 %s\n"
             "%s 打包（%s）\n"
             "\n"
             "怎么装\n"
             "------\n"
             "1. 把整个文件夹解压到任意位置（桌面也行）\n"
             "2. 双击「安装.cmd」\n"
-            "   * 脚本会把程序复制到 %%LOCALAPPDATA%%\\RazerBatteryTray，设置开机自启并启动\n"
+            "   * 脚本会把程序复制到 %%LOCALAPPDATA%%\\Voltpebble，设置开机自启并启动\n"
             "%s"
             "3. 任务栏右侧通知区出现一个绿底数字图标（就是电量百分比）\n"
             "\n"
             "怎么更新（已经装过旧版本）\n"
             "--------------------------\n"
             "不用先卸载：解压新包，再双击里面的「安装.cmd」就行。\n"
-            "脚本会先关掉正在运行的程序，再覆盖程序文件；电量历史、设置、开机自启入口都留在\n"
-            "%%LOCALAPPDATA%%\\RazerBatteryTray 里，不会丢，通知区图标也不会移位。\n"
-            "装完确认版本：右键菜单里有一行「版本 x.y」，设备面板页脚也有 vx.y。\n"
+            "从 RazerBatteryTray 2.0.5 及更早版本升级：脚本会先停掉旧进程，把程序装到\n"
+            "%%LOCALAPPDATA%%\\Voltpebble；首次启动会把旧目录里的设置、电量历史、学习数据\n"
+            "复制过来（旧目录保留为备份，不移动也不删除），并把开机自启切到 Voltpebble。\n"
+            "之后的在线更新会自动完成同样的迁移；旧名 RazerBatteryTray 只作为兼容标识保留。\n"
+            "装完确认版本：右键菜单里有一行版本，设备面板页脚显示 Voltpebble x.y。\n"
             "\n"
             "怎么用\n"
             "------\n"
@@ -193,20 +194,20 @@ def build(out_dir: str, make_zip: bool = True) -> str:
             "\n"
             "数据在哪\n"
             "--------\n"
-            "%%LOCALAPPDATA%%\\RazerBatteryTray\\\n"
+            "%%LOCALAPPDATA%%\\Voltpebble\\\n"
             "  razer_tray_config.json    设置\n"
             "  battery_history_<设备>.json  每只鼠标各一份电量历史\n"
             "  razer_tray.log            运行日志（排错用）\n"
             % (version, datetime.now().strftime("%Y-%m-%d %H:%M"),
                "带免 Python 的 exe" if bundled_exe else "源码版（需要 Python）",
-               ("   * 免 Python：直接用文件夹里的 RazerBatteryTray.exe，什么都不用装\n"
+               ("   * 免 Python：直接用文件夹里的 Voltpebble.exe，什么都不用装\n"
                 if bundled_exe else
                 "   * 需要系统里已经有 Python 3.8+（安装时勾选 Add python.exe to PATH）\n"
                 "   * 会自动补装 Pillow（画图标用）\n"),
                ("* 免 Python 模式：不需要 Python / Pillow，运行时都打在 exe 旁边的 _internal 里\n"
                 "* 设备面板使用系统的 WebView2 Runtime（Win11 自带；Win10 多数已有，可从微软官网安装）；\n"
                 "  缺少时面板会自动回退到旧界面，其余功能不受影响\n"
-                "* 安装目录里是 RazerBatteryTray.exe + _internal 文件夹，两个必须放在一起；\n"
+                "* 安装目录里是 Voltpebble.exe + _internal 文件夹，两个必须放在一起；\n"
                 "  只把 exe 拷走会启动失败（缺运行库）\n"
                 "* 想用命令行工具（调试运行.cmd / 测量报告率.cmd / --devices / --check）\n"
                 "  就在这个解压出来的文件夹里跑，这边有源码\n"
@@ -228,13 +229,19 @@ def build(out_dir: str, make_zip: bool = True) -> str:
             for name in files:
                 full = os.path.join(root, name)
                 zf.write(full, os.path.join(folder, os.path.relpath(full, staging)))
+        if bundled_exe:
+            # 2.0.5 及以前的更新器只会在包里找 RazerBatteryTray.exe。ZIP 内保留
+            # 同一份新二进制的旧名副本作为过渡桥；发行目录没有这个副本，安装脚本
+            # 只装 Voltpebble.exe。新程序首次启动会搬到新目录并退出旧路径。
+            zf.write(os.path.join(staging, "Voltpebble.exe"),
+                     os.path.join(folder, "RazerBatteryTray.exe"))
     print("已生成 %s（%.1f KB）" % (os.path.relpath(zip_path, ROOT),
                                   os.path.getsize(zip_path) / 1024.0))
     return zip_path
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="打包雷蛇电量托盘发行包")
+    ap = argparse.ArgumentParser(description="打包 Voltpebble 发行包")
     ap.add_argument("--out", default=os.path.join(ROOT, "dist"),
                     help="输出目录（默认 dist）")
     ap.add_argument("--no-zip", action="store_true", help="只准备目录，不压缩")

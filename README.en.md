@@ -1,22 +1,26 @@
-# RazerBatteryTray
+# Voltpebble
+
+**An unofficial battery tray and monitoring tool for Razer wireless mice** (formerly RazerBatteryTray)
 
 [简体中文](README.md) | English
 
-A native-feeling **Windows battery tray and device panel for Razer wireless mice**, powered by the logs Razer Synapse 4 already writes locally. Lightweight Python core, a WebView2 device panel, optional status-bar widget styles, signed automatic updates, and no telemetry.
+**Voltpebble** (formerly RazerBatteryTray) is a native-feeling **Windows battery tray, monitoring tool and device panel for Razer wireless mice**, powered by the logs Razer Synapse 4 already writes locally. Lightweight Python core, a WebView2 device panel, optional status-bar widget styles, signed automatic updates, and no telemetry.
 
-![RazerBatteryTray 2.0.0 device panel](<docs/screenshots/面板截图-2.0.0.png>)
+![Voltpebble 2.1.0 live panel with charging reading and preserved battery history](<docs/screenshots/Voltpebble-2.1.0-主面板.png>)
 
-![RazerBatteryTray 2.0.5 Settings: a restrained desktop settings dialog](<docs/screenshots/设置-2.0.5-外观-English.png>)
+![Historical 2.0.5 Settings preview: a restrained desktop settings dialog](<docs/screenshots/设置-2.0.5-外观-English.png>)
 
-![RazerBatteryTray 2.0.5 while charging: readable level, a pending or estimated full-charge time, and its basis](<docs/screenshots/充电状态-2.0.5.png>)
+![Historical 2.0.5 charging preview: readable level, a pending or estimated full-charge time, and its basis](<docs/screenshots/充电状态-2.0.5.png>)
 
-> **A friendly note.** RazerBatteryTray is an amateur, spare-time **hobby project**. There is no company or team behind it, no SLA, no guaranteed support and no promised roadmap dates. It is shared in the hope that it is useful to someone else. Issues and pull requests are welcome, but replies may be slow or may never come; please be patient and kind.
+> **About the screenshots:** the first panel is a live screenshot of installed Voltpebble 2.1.0, showing the new brand in the footer and the preserved charging history after migration. The remaining settings/charging previews are from 2.0.5 and still show the former name; they are kept only as historical feature and appearance previews. The current release, 2.1.0, uses Voltpebble throughout the app and documentation.
+
+> **A friendly note.** Voltpebble (formerly RazerBatteryTray) is an amateur, spare-time **hobby project**. There is no company or team behind it, no SLA, no guaranteed support and no promised roadmap dates. It is shared in the hope that it is useful to someone else. Issues and pull requests are welcome, but replies may be slow or may never come; please be patient and kind.
 >
 > **Unofficial project.** Not affiliated with, endorsed by or sponsored by Razer Inc. “Razer”, “DeathAdder”, “Synapse” and product imagery belong to their respective owners and are **not** MIT-licensed. See [`NOTICE.md`](NOTICE.md).
 
 ## Project status
 
-- **Current release: 2.0.5 (streamlined Settings · status-aware icon colors · charging display fixes).** Settings is now a restrained desktop dialog with a left navigation rail and only the current pane's controls. Appearance is organized into display location, taskbar style, icon style, accent, and battery status colors; the common layouts fit a 1000×912 window without scrolling. Chinese and English settings copy and the About page have been rewritten for clarity. Follow Battery Icon now uses the same status palette as the dashboard (>=50% accent, 20–49% low, <20% critical; ice-blue while charging), and the oversized charging bolt that obscured the gauge reading is fixed. When too few charging samples exist, the estimate reads “Estimating…”; once there is enough data it shows an estimated time to full. Earlier 2.0.4 added an adaptive chart axis, wheel zoom, drag-to-pan and Reset view; 2.0.3 restored per-day `%/h` rates and window dragging; 2.0.2 introduced accent themes, low/critical palettes, Chinese/English switching, and the Obsidian Gauge / Follow Battery Icon / Classic Ring taskbar styles. More previews below.
+- **Current release: 2.1.0 (Voltpebble rename · settings and history preserved · legacy auto-update bridge).** The project has been renamed from RazerBatteryTray to **Voltpebble**; the new name is used for the app, install directory, executable, release archives and repository. Upgrading preserves existing settings, battery history and learned data: on first launch they are copied to `%LOCALAPPDATA%\Voltpebble`, while the old directory stays in place as a backup, neither moved nor deleted. Clients still installed under the old name (2.0.5 and earlier) can upgrade and migrate automatically through the compatibility bridge when 2.1.0 is offered on the signed update channel, without manually changing configuration. This source version also includes all the 2.0.5 improvements: a compact desktop settings center (left navigation rail, an Appearance page that fits a 1000×912 window without scrolling, clearer bilingual copy), status-aware icon colors (>=50% accent, 20–49% low, <20% critical; ice-blue bolt while charging), and charging display fixes (the bolt no longer obscures the ring reading; “Estimating…” appears while samples are insufficient, followed by an estimated time to full once enough data exists). Earlier, 2.0.4 added an adaptive chart axis, wheel zoom, drag-to-pan and Reset view; 2.0.3 restored per-day `%/h` rates and window dragging; 2.0.2 introduced accent themes, low/critical palettes, Chinese/English switching, and the Obsidian Gauge / Follow Battery Icon / Classic Ring taskbar styles. More previews below.
 - **Platform:** Windows 11 (primary); Windows 10 is supported in code, with WebView2 Runtime required for the WebView2 panel. Without WebView2/pywebview the app falls back to the legacy Tk panel.
 - **Data source:** local Razer Synapse 4 logs only. This is a **read-only, Razer-only** project today.
 - **Other brands:** **not supported yet.** Logitech, SteelSeries, Corsair, Microsoft, Keychron, generic HID and other non-Razer devices have no adapter and are not claimed to work. The maintainer does not own hardware from these brands, so no untested adapters are shipped. See [Other brands and contributor tooling](#other-brands-and-contributor-tooling) and the [roadmap](docs/open-source/ROADMAP.md).
@@ -48,7 +52,7 @@ The app does not bypass device security, send HID feature reports or other reque
 - **Battery trend:** 24 hours / 7 days / all history, up to 1,000 locally kept points; adaptive axis, smooth area curve and hover crosshair.
 - **Insights:** today / yesterday / 7-day average / previous-week average, daily drain bars, and a by-charge-cycle view (drain, duration, bars).
 - **Smart charging/discharging estimates** from recent discharge rate blended with learned history; clear labels when data is insufficient or stale.
-- **Signed auto-updates:** Ed25519-signed manifest + SHA-256 verification; onedir PyInstaller build with a rollback-capable applier.
+- **Signed auto-updates and rename migration:** Ed25519-signed manifest + SHA-256 verification; onedir PyInstaller build with a rollback-capable applier. When a client still on the old name (2.0.5 or earlier) upgrades to 2.1.0 through the compatibility bridge, its settings, history and learned data are migrated to `%LOCALAPPDATA%\Voltpebble`, the executable and startup entry switch to Voltpebble, and startup stays disabled if the user had explicitly turned it off.
 - **Legacy fallback UI** (`--panel-tk` or config `web_panel: false`) retained for machines without WebView2.
 - **Privacy by design:** local processing, no analytics, ads or log upload.
 - **Public contributor tooling:** a read-only evidence collector for other brands lives in `tools/`; it is not part of the runtime or the packaged app.
@@ -59,9 +63,13 @@ Screens and what changed: [`CHANGELOG.md`](CHANGELOG.md) · user-facing Chinese 
 
 ### Packaged build (recommended for users)
 
-Official packaged builds are distributed through the project's signed update channel and GitHub Releases when published. Download and extract the release archive, then run `安装.cmd` (the installer) or launch `RazerBatteryTray.exe` directly from the extracted folder. Windows 11 includes WebView2 Runtime; if it is missing on Windows 10, install Microsoft Edge WebView2 Runtime or the app will use its legacy Tk panel.
+Official packaged builds are distributed through the project's signed update channel and GitHub Releases when published. Download and extract the release archive (`Voltpebble-<version>.zip`), then run `安装.cmd` (the installer) or launch `Voltpebble.exe` directly from the extracted folder.
 
-Runtime data lives in `%LOCALAPPDATA%\RazerBatteryTray` (history, usage, config, logs). Updating over an existing install keeps that data.
+**Upgrading from the old name:** RazerBatteryTray 2.0.5 and earlier do not need to be uninstalled first; run `安装.cmd` from the 2.1.0 package to upgrade. In-app auto-updates from the old name can also migrate through the signed compatibility bridge. Existing settings and battery history are copied into `%LOCALAPPDATA%\Voltpebble`, and the old directory is kept as a backup.
+
+Windows 11 includes WebView2 Runtime; if it is missing on Windows 10, install Microsoft Edge WebView2 Runtime or the app will use its legacy Tk panel.
+
+Runtime data lives in `%LOCALAPPDATA%\Voltpebble` (history, usage, config, logs). Updating over an existing install keeps that data; the first upgrade from the old name migrates the data from the legacy directory.
 
 ### From source
 
@@ -84,7 +92,7 @@ tools\tools_release.cmd              # PyInstaller -> build_release -> freshness
 tools\tools_release.cmd install      # additionally install on this machine
 ```
 
-Outputs stay in `dist/`: `RazerBatteryTray\` (PyInstaller build), `RazerBatteryTray-<ver>\` and `.zip`. Signing and publishing (`tools_publish_update.py`) requires private keys that are intentionally not in this repository; forks must generate their own key pair and change the update URL and embedded public key. See [`docs/open-source/ROADMAP.md`](docs/open-source/ROADMAP.md) and the source docstrings.
+Outputs stay in `dist/`: `Voltpebble\` (PyInstaller build), `Voltpebble-<ver>\` and `.zip`. Signing and publishing (`tools_publish_update.py`) requires private keys that are intentionally not in this repository; forks must generate their own key pair and change the update URL and embedded public key. See [`docs/open-source/ROADMAP.md`](docs/open-source/ROADMAP.md) and the source docstrings.
 
 ## Project layout
 
@@ -100,11 +108,11 @@ archive/    Local old-build archive (git-ignored; not part of the public source 
 
 The user-facing entry points are `app\razer_tray.py`, `app\web_panel.py`, `app\web\index.html` and `app\assets\`. Architectural and Windows-specific notes live in module docstrings and comments.
 
-More 2.0.5 previews: [Appearance · Follow Battery Icon](<docs/screenshots/设置-2.0.5-外观-跟随电量图标.png>) · [Appearance · Tray icon](<docs/screenshots/设置-2.0.5-外观-托盘图标.png>) · [General](<docs/screenshots/设置-2.0.5-通用-English.png>) · [Language](<docs/screenshots/设置-2.0.5-语言-English.png>) · [About](<docs/screenshots/设置-2.0.5-关于-English.png>) · [中文外观](<docs/screenshots/设置-2.0.5-外观.png>).
+More historical 2.0.5 previews: [Appearance · Follow Battery Icon](<docs/screenshots/设置-2.0.5-外观-跟随电量图标.png>) · [Appearance · Tray icon](<docs/screenshots/设置-2.0.5-外观-托盘图标.png>) · [General](<docs/screenshots/设置-2.0.5-通用-English.png>) · [Language](<docs/screenshots/设置-2.0.5-语言-English.png>) · [中文外观](<docs/screenshots/设置-2.0.5-外观.png>). Footers or About details in these 2.0.5 images may still show the former name; see the note above.
 
 ## Privacy & network
 
-- Battery readings, profiles, usage counters and history come from local Synapse 4 logs and are processed locally in `%LOCALAPPDATA%\RazerBatteryTray`.
+- Battery readings, profiles, usage counters and history come from local Synapse 4 logs and are processed locally in `%LOCALAPPDATA%\Voltpebble`.
 - No telemetry, account system, analytics, ads or log upload is included.
 - Optional network activity in an official packaged build: (1) fetching a missing device picture from Razer's public product image CDN (cached locally, skipped after recent failures); (2) automatic update checks against the configured signed manifest URL and downloading an update only after a newer signed version exists; (3) opening Razer Synapse when you click the button, which is a system application launch.
 - Forks and builds for other audiences should change `update_url` and the embedded update public key. The app never modifies your mouse settings.
@@ -139,10 +147,10 @@ Full instructions, privacy notes and limitations: [`docs/open-source/OTHER_BRAND
 ## License, forks & notices
 
 - Original source code and original documentation: **MIT License**, see [`LICENSE`](LICENSE). The software is provided “as is”, without warranty of any kind; see the license and [`NOTICE.md`](NOTICE.md).
-- **Forks and redistribution are welcome** under the MIT License and with attribution. If you fork or redistribute a modified build, please keep the original copyright and license notice, retain [`NOTICE.md`](NOTICE.md) and the relevant third-party notices, link back to the [original repository](https://github.com/IchigayaAr1sa/RazerBatteryTray), and make clear what you changed. Forks must not imply official endorsement or affiliation with the original project or Razer. Use your **own signing keys and your own update URL/public key**; do not reuse the maintainer's private keys or signed update channel.
+- **Forks and redistribution are welcome** under the MIT License and with attribution. If you fork or redistribute a modified build, please keep the original copyright and license notice, retain [`NOTICE.md`](NOTICE.md) and the relevant third-party notices, link back to the [original Voltpebble repository](https://github.com/IchigayaAr1sa/Voltpebble), and make clear what you changed. Forks must not imply official endorsement or affiliation with the original project or Razer. Use your **own signing keys and your own update URL/public key**; do not reuse the maintainer's private keys or signed update channel.
 - Not covered by the MIT License: Razer names, logos, product renders/photographs and other third-party product art or marks remain with their owners; dependencies remain under their own licenses. See [`NOTICE.md`](NOTICE.md) and [`docs/open-source/THIRD_PARTY_NOTICES.md`](docs/open-source/THIRD_PARTY_NOTICES.md).
 - Roadmap, including the multi-brand boundary: [`docs/open-source/ROADMAP.md`](docs/open-source/ROADMAP.md). Why small edits do not become immediate stable releases, and how update traffic is kept modest: [release cadence & update costs](docs/open-source/RELEASE_POLICY.md). These notices are good-faith engineering statements, not legal advice.
 
 ---
 
-[简体中文](README.md) · [Back to top](#razerbatterytray)
+[简体中文](README.md) · [Back to top](#voltpebble)

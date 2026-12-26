@@ -6,7 +6,7 @@
 
 ### What this is (and what it is not)
 
-RazerBatteryTray is currently a **Razer-only, read-only** project: it reads battery data only from local Razer Synapse 4 logs. The primary tested device is the Razer DeathAdder V4 Pro; other Razer models are best-effort. **Logitech, SteelSeries, Corsair, Microsoft, Keychron, generic HID and every other non-Razer brand are not supported yet.** The maintainer is an individual working on a spare-time hobby project, has no company or team behind it, and does not own hardware from those brands.
+Voltpebble (formerly RazerBatteryTray) is currently a **Razer-only, read-only** project: it reads battery data only from local Razer Synapse 4 logs. The primary tested device is the Razer DeathAdder V4 Pro; other Razer models are best-effort. **Logitech, SteelSeries, Corsair, Microsoft, Keychron, generic HID and every other non-Razer brand are not supported yet.** The maintainer is an individual working on a spare-time hobby project, has no company or team behind it, and does not own hardware from those brands.
 
 [`tools/collect_battery_report.py`](../../tools/collect_battery_report.py) is a public contributor tool for those other brands. It gathers a small, redacted inventory of clues that may help maintainers or community contributors decide whether a read-only adapter or protocol could be built from official local data the vendor already provides to the user (local logs, documented local APIs/SDKs, or files the vendor software writes). It does **not** implement an adapter, does **not** make a brand supported, and comes with **no promise of support and no ETA**. Any future work is best-effort, volunteer-driven, and needs real hardware plus someone who can test it.
 
@@ -44,7 +44,7 @@ py -3 tools\collect_battery_report.py --output battery-support-report.md --json 
 py -3 tools\collect_battery_report.py --include-log-excerpts --output battery-support-report-with-excerpts.md
 ```
 
-By default the Markdown report is written to `battery-support-report-<UTC timestamp>.md` in the current directory. `--output -` prints only the Markdown report to stdout; `--json -` does the same for JSON. Status messages go to stderr when stdout is used for a report. The tool exits with code 0 on success, 2 for usage/non-Windows errors and 1 for collection/write failures.
+By default the Markdown report is written to `battery-support-report-<UTC timestamp>.md` in the current directory. `--output -` prints only the Markdown report to stdout; `--json -` does the same for JSON. Status messages go to stderr when stdout is used for a report. The tool exits with code 0 on success, 2 for usage/non-Windows errors and 1 for collection/write failures. The optional JSON output uses `"schema": "voltpebble.other_brand_evidence"` with `"schema_version": 1`, and records the collector version and the Voltpebble repository URL under `generated_by`.
 
 `--self-test` uses only in-memory synthetic strings and a temporary directory. It does not read this PC's environment, registry, devices or logs. Adding `--self-test --output sample.md` saves the clearly fictional inventory-only sample report for previewing the format.
 
@@ -106,7 +106,7 @@ Read [`../../.github/CONTRIBUTING.md`](../../.github/CONTRIBUTING.md) and [`../.
 
 ### 定位：只收集线索，不等于支持
 
-RazerBatteryTray 目前**只读取 Razer Synapse 4 的本机日志**，是只读、只面向雷蛇的工具。主要测试设备是炼狱蝰蛇 V4 专业版（DeathAdder V4 Pro），其他雷蛇型号只能尽力而为。**Logitech（罗技）、SteelSeries（赛睿）、Corsair（海盗船）、Microsoft（微软）、Keychron、通用 HID 等非雷蛇品牌目前都不支持。** 这是一个利用业余时间维护的个人爱好项目，没有公司或团队，维护者也没有上述品牌的硬件。本项目不提供 SLA，也不保证某个品牌或型号最终会被支持。
+Voltpebble（原名 RazerBatteryTray）目前**只读取 Razer Synapse 4 的本机日志**，是只读、只面向雷蛇的工具。主要测试设备是炼狱蝰蛇 V4 专业版（DeathAdder V4 Pro），其他雷蛇型号只能尽力而为。**Logitech（罗技）、SteelSeries（赛睿）、Corsair（海盗船）、Microsoft（微软）、Keychron、通用 HID 等非雷蛇品牌目前都不支持。** 这是一个利用业余时间维护的个人爱好项目，没有公司或团队，维护者也没有上述品牌的硬件。本项目不提供 SLA，也不保证某个品牌或型号最终会被支持。
 
 [`tools/collect_battery_report.py`](../../tools/collect_battery_report.py) 是给这些其他品牌用户使用的公开贡献者工具。它只读收集一份尽量简短、自动脱敏的环境线索，帮助维护者或社区判断：能否利用厂商已经为本机用户提供的官方本地数据（本地日志、有文档的本地 API/SDK，或厂商软件自己写下的文件）实现只读适配。**它本身不实现任何适配器，不会因为运行了一次脚本或提交了一份报告就让某品牌变成“已支持”，也不承诺支持的品牌、功能或时间表。** 未来如果要做，也是社区志愿者在拥有真实硬件并能协助测试的前提下的尽力而为。
 
@@ -140,7 +140,7 @@ py -3 tools\collect_battery_report.py --output battery-support-report.md --json 
 py -3 tools\collect_battery_report.py --include-log-excerpts --output battery-support-report-with-excerpts.md
 ```
 
-默认在当前目录生成 `battery-support-report-<UTC 时间戳>.md`。`--output -` 把 Markdown 报告输出到标准输出，`--json -` 对 JSON 同理。报告是一份独立的 Markdown 文件，顶部有“Not supported yet（暂不支持）”的明确说明和供报告人补充的摘要栏，适合粘贴到 Issue 或作为附件上传。`--self-test --output sample.md` 会另外保存一份虚构的示例报告，方便预览格式。脚本不联网，也不会上传任何内容。
+默认在当前目录生成 `battery-support-report-<UTC 时间戳>.md`。`--output -` 把 Markdown 报告输出到标准输出，`--json -` 对 JSON 同理。可选的 JSON 输出使用 `"schema": "voltpebble.other_brand_evidence"` 和 `"schema_version": 1`，并在 `generated_by` 中记录脚本版本与 Voltpebble 仓库地址。报告是一份独立的 Markdown 文件，顶部有“Not supported yet（暂不支持）”的明确说明和供报告人补充的摘要栏，适合粘贴到 Issue 或作为附件上传。`--self-test --output sample.md` 会另外保存一份虚构的示例报告，方便预览格式。脚本不联网，也不会上传任何内容。
 
 ### 报告里有什么
 

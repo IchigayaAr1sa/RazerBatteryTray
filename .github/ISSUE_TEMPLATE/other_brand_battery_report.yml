@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        > **Not supported yet.** RazerBatteryTray currently reads battery data only from local **Razer Synapse 4** logs. Logitech, SteelSeries, Corsair, Microsoft, Keychron, generic HID and other non-Razer brands have **no adapter** and are **not supported**. This is an amateur, spare-time hobby project with no SLA or guaranteed support. The maintainer does not own other-brand hardware. A report only provides clues for possible future read-only adapter work by maintainers or community contributors: **no support is promised and there is no ETA**.
+        > **Not supported yet.** Voltpebble currently reads battery data only from local **Razer Synapse 4** logs. Logitech, SteelSeries, Corsair, Microsoft, Keychron, generic HID and other non-Razer brands have **no adapter** and are **not supported**. This is an amateur, spare-time hobby project with no SLA or guaranteed support. The maintainer does not own other-brand hardware. A report only provides clues for possible future read-only adapter work by maintainers or community contributors: **no support is promised and there is no ETA**.
 
         ### Please collect and review a report first
 
@@ -16,7 +16,7 @@ body:
            py -3 tools\collect_battery_report.py
            ```
            The default mode saves a redacted Markdown report and does **not** read vendor log or configuration contents.
-        2. Read the generated `battery-support-report-<UTC time>.md`. Automatic redaction is best-effort, not a guarantee. Delete anything you do not want public. Never attach raw vendor logs, serial numbers, tokens, keys or unredacted screenshots. See the [evidence collection guide](https://github.com/IchigayaAr1sa/RazerBatteryTray/blob/main/docs/open-source/OTHER_BRAND_EVIDENCE.md) for privacy details and limitations.
+        2. Read the generated `battery-support-report-<UTC time>.md`. Automatic redaction is best-effort, not a guarantee. Delete anything you do not want public. Never attach raw vendor logs, serial numbers, tokens, keys or unredacted screenshots. See the [evidence collection guide](https://github.com/IchigayaAr1sa/Voltpebble/blob/main/docs/open-source/OTHER_BRAND_EVIDENCE.md) for privacy details and limitations.
         3. Optional extra clues: `py -3 tools\collect_battery_report.py --include-log-excerpts --output my-report.md` opts in to short, automatically redacted battery-related snippets from recent vendor logs. Only use it if you are willing to review them carefully.
         4. **Paste the reviewed Markdown report in the evidence field below, or attach it as a `.md`/`.txt` file** (drag it into the issue). The optional `--json my-report.json` output may be attached too, but is not required.
 

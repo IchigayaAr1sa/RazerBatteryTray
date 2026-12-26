@@ -1,7 +1,7 @@
 """生成并签名 manifest.json（发版时用）。
 
 流程：
-    py -3 tools/tools_make_manifest.py --zip dist\\RazerBatteryTray-2.0.0.zip ^
+    py -3 tools/tools_make_manifest.py --zip dist\\Voltpebble-2.1.0.zip ^
         --version 2.0.0 --notes "面板重做、自动更新"
 
 manifest 的 url 字段只写文件名（相对路径），客户端用 urljoin(manifest 的地址, url)
@@ -53,7 +53,7 @@ def current_version() -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="生成并签名 manifest.json")
-    ap.add_argument("--zip", default=None, help="要发布的 zip（默认 dist\\RazerBatteryTray-<版本>.zip）")
+    ap.add_argument("--zip", default=None, help="要发布的 zip（默认 dist\\Voltpebble-<版本>.zip）")
     ap.add_argument("--version", default=None, help="版本号（默认取 razer_tray.APP_VERSION）")
     ap.add_argument("--notes", default="", help="更新说明（单行，展示在通知里）")
     ap.add_argument("--key", default=KEY_FILE, help="Ed25519 私钥文件")
@@ -63,7 +63,7 @@ def main() -> int:
     args = ap.parse_args()
 
     version = args.version or current_version()
-    zip_path = args.zip or os.path.join(BASE_DIR, "dist", "RazerBatteryTray-%s.zip" % version)
+    zip_path = args.zip or os.path.join(BASE_DIR, "dist", "Voltpebble-%s.zip" % version)
     if not os.path.exists(zip_path):
         print("找不到安装包: %s" % zip_path)
         return 2

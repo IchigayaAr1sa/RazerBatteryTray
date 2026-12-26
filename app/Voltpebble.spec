@@ -1,5 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
-# 打包成「文件夹版」（onedir）：dist\RazerBatteryTray\ 里是 exe + _internal\。
+# 打包成「文件夹版」（onedir）：dist\Voltpebble\ 里是 exe + _internal\。
 #
 # 为什么不用 onefile：单文件版每次启动都要把自己解压到 %TEMP%\_MEIxxxx，
 # 这个「自解压 + 释放文件 + 起子进程」的动作会被卡巴斯基的 PDM（行为分析）
@@ -8,7 +8,7 @@
 
 import os
 # 2.0.0 起源码都在 app/ 下；这个 spec 也跟着在 app/，用 SPECPATH 拼绝对路径，
-# 这样在仓库根执行 `py -m PyInstaller app\RazerBatteryTray.spec` 仍能找到入口/资源/图标。
+# 这样在仓库根执行 `py -m PyInstaller app\Voltpebble.spec` 仍能找到入口/资源/图标。
 APP_DIR = os.path.abspath(SPECPATH)
 
 a = Analysis(
@@ -31,7 +31,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name='RazerBatteryTray',
+    name='Voltpebble',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -54,5 +54,5 @@ coll = COLLECT(
     strip=False,
     upx=True,
     upx_exclude=[],
-    name='RazerBatteryTray',
+    name='Voltpebble',
 )

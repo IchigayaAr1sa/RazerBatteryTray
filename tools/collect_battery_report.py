@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """Collect read-only, redacted battery-support clues on Windows.
 
-This is public contributor tooling for RazerBatteryTray, not part of the tray
+This is public contributor tooling for Voltpebble, not part of the tray
 runtime. It gathers an inventory of vendor software, services, input/HID
 devices, battery-class devices and vendor data paths so that maintainers and
 contributors can judge whether a brand exposes battery data in a local,
@@ -39,7 +39,7 @@ from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Seque
 TOOL_NAME = "collect_battery_report.py"
 TOOL_VERSION = "1.0.0"
 SCHEMA_VERSION = 1
-REPO_SLUG = "IchigayaAr1sa/RazerBatteryTray"
+REPO_SLUG = "IchigayaAr1sa/Voltpebble"
 REPO_URL = "https://github.com/" + REPO_SLUG
 USAGE_DOC = "docs/open-source/OTHER_BRAND_EVIDENCE.md"
 
@@ -1210,7 +1210,7 @@ def render_markdown(inventory: Mapping[str, Any], redactor: Redactor) -> str:
     add = out.append
     add("# Other-brand battery support: evidence report")
     add("")
-    add("> **Not supported yet.** RazerBatteryTray currently reads battery data only from local Razer Synapse 4 logs. "
+    add("> **Not supported yet.** Voltpebble currently reads battery data only from local Razer Synapse 4 logs. "
         "If your device is from another brand (Logitech, SteelSeries, Corsair, Microsoft, Keychron, generic HID, etc.), "
         "it is **not supported**. This report only collects clues that may help maintainers or community contributors "
         "design a read-only adapter on a best-effort basis. There is no promise of support and no ETA.")
@@ -1448,7 +1448,7 @@ def render_markdown(inventory: Mapping[str, Any], redactor: Redactor) -> str:
 def render_json(inventory: Mapping[str, Any], redactor: Redactor) -> str:
     total, counts = redactor.summary()
     payload = {
-        "schema": "razerbatterytray.other_brand_evidence",
+        "schema": "voltpebble.other_brand_evidence",
         "schema_version": SCHEMA_VERSION,
         "generated_by": {"name": TOOL_NAME, "version": TOOL_VERSION, "repository": REPO_URL},
         "support_status": "not_supported_yet_evidence_only",
@@ -1632,7 +1632,7 @@ def run_self_test(demo_output: Optional[str] = None) -> int:
         check(Redactor().redact("10.20.30.40", generic=True) == "[REDACTED_IP]", "real-looking IPv4 token is redacted in free text")
 
         # Synthetic vendor filesystem: discovery, metadata-only inventory, opt-in excerpts.
-        with tempfile.TemporaryDirectory(prefix="rbt-selftest-") as tmp:
+        with tempfile.TemporaryDirectory(prefix="voltpebble-selftest-") as tmp:
             local = os.path.join(tmp, "Local")
             os.makedirs(local)
             vendor_root = os.path.join(local, "LogitechSelftestFixture")
@@ -1735,8 +1735,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog=TOOL_NAME,
         description=(
-            "Collect a redacted, read-only evidence report for a mouse brand that RazerBatteryTray does not support yet. "
-            "RazerBatteryTray currently supports only Razer Synapse 4 local logs; this tool is public contributor tooling "
+            "Collect a redacted, read-only evidence report for a mouse brand that Voltpebble does not support yet. "
+            "Voltpebble currently supports only Razer Synapse 4 local logs; this tool is public contributor tooling "
             "and is not packaged into the tray app."
         ),
         epilog=epilog,

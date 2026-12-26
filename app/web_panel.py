@@ -53,9 +53,9 @@ GENERAL_KEYS = GENERAL_BOOL_KEYS + ("device",)
 SETTINGS_KEYS = APPEARANCE_KEYS + ("language",) + GENERAL_KEYS
 LANGUAGE_OPTIONS = (("zh-CN", "简体中文"), ("en-US", "English"))
 ABOUT_INFO = {
-    "name": "RazerBatteryTray",
+    "name": "Voltpebble",
     "author": "IchigayaAr1sa",
-    "github": "https://github.com/IchigayaAr1sa/RazerBatteryTray",
+    "github": "https://github.com/IchigayaAr1sa/Voltpebble",
     "license": "MIT",
 }
 GITHUB_URL = ABOUT_INFO["github"]
@@ -1228,7 +1228,7 @@ class PanelService:
     def open_github(self) -> bool:
         """只打开常量里的项目主页，不接受任意 URL。"""
         url = str(ABOUT_INFO.get("github") or "")
-        if url != GITHUB_URL or not url.startswith("https://github.com/IchigayaAr1sa/RazerBatteryTray"):
+        if url != GITHUB_URL or not url.startswith("https://github.com/IchigayaAr1sa/Voltpebble"):
             _log("拒绝打开非白名单链接")
             return False
         try:

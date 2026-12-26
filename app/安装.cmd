@@ -1,30 +1,30 @@
 @echo off
 chcp 65001 >nul
 setlocal EnableExtensions EnableDelayedExpansion
-title 雷蛇电量托盘 - 安装
+title Voltpebble - 安装
 
 set "SRC=%~dp0"
 if "%SRC:~-1%"=="\" set "SRC=%SRC:~0,-1%"
 set "RUNKEY=HKCU\Software\Microsoft\Windows\CurrentVersion\Run"
-set "RUNNAME=RazerBatteryTray"
+set "RUNNAME=Voltpebble"
 
-rem 免 Python 模式：包里带了 RazerBatteryTray.exe 就用它（什么都不用装）
+rem 免 Python 模式：包里带了 Voltpebble.exe 就用它（什么都不用装）
 set "EXE="
-if exist "%SRC%\RazerBatteryTray.exe" set "EXE=%SRC%\RazerBatteryTray.exe"
+if exist "%SRC%\Voltpebble.exe" set "EXE=%SRC%\Voltpebble.exe"
 
 echo.
 echo ============================================================
-echo   雷蛇电量托盘 Razer Battery Tray  安装程序
+echo   Voltpebble  安装程序
 echo ============================================================
 echo   把通知区的小电量图标装到本机，并设置开机自启。
-if defined EXE (echo   模式: 免 Python（使用包里的 RazerBatteryTray.exe）) else (echo   模式: 使用本机 Python 3 运行)
+if defined EXE (echo   模式: 免 Python（使用包里的 Voltpebble.exe）) else (echo   模式: 使用本机 Python 3 运行)
 echo.
 
 rem ---------- 1. 运行环境 ----------
 set "PY="
 set "PYW="
 if defined EXE (
-  echo [1/5] 使用自带的 RazerBatteryTray.exe，不需要 Python
+  echo [1/5] 使用自带的 Voltpebble.exe，不需要 Python
   goto :env_ok
 )
 for /f "delims=" %%i in ('py -3 -c "import sys,os;print(sys.executable)" 2^>nul') do set "PY=%%i"
@@ -62,20 +62,21 @@ echo [2/5] 依赖已经打进 exe，无需安装
 :env_done
 
 rem ---------- 3. 安装目录 ----------
-set "DEST=%LOCALAPPDATA%\RazerBatteryTray"
+set "DEST=%LOCALAPPDATA%\Voltpebble"
 if defined RAZER_TRAY_HOME set "DEST=%RAZER_TRAY_HOME%"
+if defined VOLTPEBBLE_HOME set "DEST=%VOLTPEBBLE_HOME%"
 echo [3/5] 安装目录: %DEST%
 if not exist "%DEST%" mkdir "%DEST%"
 if not exist "%DEST%" goto :failed
 
 rem 先停掉正在运行的旧实例（否则文件被占用）
-powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='pythonw.exe' OR Name='python.exe' OR Name='RazerBatteryTray.exe'\" | Where-Object { $_.CommandLine -like '*razer_tray*' -or $_.Name -eq 'RazerBatteryTray.exe' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }" >nul 2>&1
+powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='pythonw.exe' OR Name='python.exe' OR Name='Voltpebble.exe' OR Name='RazerBatteryTray.exe'\" | Where-Object { $_.CommandLine -like '*razer_tray*' -or $_.Name -eq 'Voltpebble.exe' -or $_.Name -eq 'RazerBatteryTray.exe' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }" >nul 2>&1
 ping -n 2 127.0.0.1 >nul
 
 rem ---------- 4. 复制文件 ----------
 if defined EXE (
   copy /y "%EXE%" "%DEST%\" >nul
-  if not exist "%DEST%\RazerBatteryTray.exe" goto :failed
+  if not exist "%DEST%\Voltpebble.exe" goto :failed
   rem 文件夹版（1.7.4 起）：Python 运行时在 exe 旁边的 _internal 里，
   rem 必须整目录同步。/MIR 会顺手删掉旧版本留下的多余文件。
   if exist "%SRC%\_internal" (
@@ -111,8 +112,8 @@ echo [4/5] 程序文件已复制
 
 rem ---------- 5. 开机自启 + 启动 ----------
 if defined EXE (
-  set RUNCMD="%DEST%\RazerBatteryTray.exe"
-  set "LAUNCH=%DEST%\RazerBatteryTray.exe"
+  set RUNCMD="%DEST%\Voltpebble.exe"
+  set "LAUNCH=%DEST%\Voltpebble.exe"
 ) else (
   set RUNCMD="!PYW!" "%DEST%\razer_tray.py"
   set "LAUNCH=!PYW!"
@@ -121,7 +122,7 @@ rem 自启交给程序自己写（--enable-autostart）：Run 项 + 「启动」
 rem 还会把标记文件写回 '1' 并清掉任务管理器的"已禁用"记录 —— 手写注册表做不到这些。
 rem 用 start /wait：exe 是无控制台的窗口程序，cmd 不等它就会跑过头。
 if defined EXE (
-  start /wait "" "%DEST%\RazerBatteryTray.exe" --enable-autostart >nul 2>&1
+  start /wait "" "%DEST%\Voltpebble.exe" --enable-autostart >nul 2>&1
 ) else (
   "!PY!" "%DEST%\razer_tray.py" --enable-autostart
   if errorlevel 1 echo       [警告] 写自启时出错了，可稍后在托盘菜单里点「修复开机自启」
@@ -141,7 +142,7 @@ if exist "%VBS%" (
 
 if not defined RAZER_TRAY_SKIP_RUN (
   if defined EXE (
-    start "" "%DEST%\RazerBatteryTray.exe"
+    start "" "%DEST%\Voltpebble.exe"
   ) else (
     start "" "!PYW!" "%DEST%\razer_tray.py"
   )
@@ -163,7 +164,7 @@ pause
 exit /b 0
 
 :nopython
-echo [X] 没找到 Python 3，而且包里也没有 RazerBatteryTray.exe。
+echo [X] 没找到 Python 3，而且包里也没有 Voltpebble.exe。
 echo.
 echo     这个版本的包要用系统里的 Python 跑（需要 3.8 或更高）。
 echo     装 Python 时记得勾选 "Add python.exe to PATH"。

@@ -1,9 +1,9 @@
-/* RazerBatteryTray · zh-CN / en-US UI dictionary.
+/* Voltpebble · zh-CN / en-US UI dictionary.
  * Static DOM is translated through data-i18n* attributes; dynamic renderers call RBTI18N.t / tr. */
 (function () {
   "use strict";
   var zh = {
-    "app.aria": "RazerBatteryTray 设备面板",
+    "app.aria": "Voltpebble 设备面板",
     "doc.title": "设备面板",
     "tb.panel": "设备面板",
     "win.minimize": "最小化",
@@ -11,7 +11,7 @@
     "win.restore": "还原",
     "win.close": "关闭",
     "actions.aria": "面板操作",
-    "panel.aria": "RazerBatteryTray 设备面板",
+    "panel.aria": "Voltpebble 设备面板",
     "nav.settings": "设置",
     "nav.refresh": "刷新",
     "nav.refreshTitle": "刷新数据（F5）",
@@ -147,7 +147,7 @@
     "about.note": "本软件与 Razer Inc. 无关联。Razer、Synapse 等名称和商标归其各自权利人所有。"
   };
   var en = {
-    "app.aria": "RazerBatteryTray device panel",
+    "app.aria": "Voltpebble device panel",
     "doc.title": "Device Panel",
     "tb.panel": "Device Panel",
     "win.minimize": "Minimize",
@@ -155,7 +155,7 @@
     "win.restore": "Restore",
     "win.close": "Close",
     "actions.aria": "Panel actions",
-    "panel.aria": "RazerBatteryTray device panel",
+    "panel.aria": "Voltpebble device panel",
     "nav.settings": "Settings",
     "nav.refresh": "Refresh",
     "nav.refreshTitle": "Refresh data (F5)",
